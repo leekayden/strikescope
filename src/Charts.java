@@ -48,7 +48,8 @@ public final class Charts {
         };
     }
 
-    private static Color blend(Color a, Color b, double t) {
+    /** Linear mix of two colours, t = 0 gives a, t = 1 gives b. */
+    public static Color blend(Color a, Color b, double t) {
         t = Math.max(0, Math.min(1, t));
         int r = (int) Math.round(a.getRed() + (b.getRed() - a.getRed()) * t);
         int g = (int) Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t);
@@ -178,8 +179,7 @@ public final class Charts {
                     for (int i = 0; i < v.length; i++) {
                         double max = 0;
                         for (double x : v[i]) max = Math.max(max, x);
-                        norm[i] = new double[v[i].length];
-                        fill(new double[][] { v[i] }, new double[][] { norm[i] }, max);
+                        norm[i] = normalizedRow(v[i], max);
                     }
                 }
                 case NONE -> fill(v, norm, 100.0);
@@ -189,11 +189,14 @@ public final class Charts {
         }
 
         private static void fill(double[][] v, double[][] n, double max) {
-            for (int i = 0; i < v.length; i++) {
-                n[i] = new double[v[i].length];
-                for (int j = 0; j < v[i].length; j++)
-                    n[i][j] = max > 0 ? v[i][j] / max : 0;
-            }
+            for (int i = 0; i < v.length; i++) n[i] = normalizedRow(v[i], max);
+        }
+
+        /** One row scaled to 0..1 against max; all zero when max <= 0. */
+        private static double[] normalizedRow(double[] row, double max) {
+            double[] out = new double[row.length];
+            for (int j = 0; j < row.length; j++) out[j] = max > 0 ? row[j] / max : 0;
+            return out;
         }
 
         /** Updates values AND row labels together (labels must match v.length). */
@@ -208,7 +211,7 @@ public final class Charts {
         /** Pixel width reserved for row labels (widen for airport IDs). */
         public void setRowLabelWidth(int px) { this.lblW = px; }
 
-        private double[][] norm;
+        private double[][] norm = new double[0][];
 
         private static final int TOP_H = 22, PAD = 6;
 
@@ -227,7 +230,7 @@ public final class Charts {
         @Override public String getToolTipText(MouseEvent e) {
             int r = rowAt(e.getY()), c = colAt(e.getX());
             if (r < 0 || c < 0 || values == null) return null;
-            return rowLabels[r] + " " + colLabels[c] + " — index "
+            return rowLabels[r] + " " + colLabels[c] + ": index "
                     + (int) Math.round(values[r][c]) + "/100";
         }
 
@@ -261,7 +264,7 @@ public final class Charts {
                     g.drawString(rowLabels[r], 4, TOP_H + r * rh + rh / 2 + 4);
                 }
                 for (int c = 0; c < cols; c++) {
-                    double t = norm[r][c];
+                    double t = (r < norm.length && c < norm[r].length) ? norm[r][c] : 0;
                     g.setColor(riskColor(t));
                     if (r == hoverRow && c == hoverCol) {
                         g.setColor(blend(riskColor(t), Color.WHITE, 0.35));
@@ -280,7 +283,7 @@ public final class Charts {
             g.setColor(sub());
             g.drawString("low", lblW, ly + 1);
             g.drawString(normMode == Norm.NONE
-                            ? "high (0–100 index, relative to " + rowName + " peak)"
+                            ? "high (0 to 100 index)"
                             : "high (relative to " + rowName + " peak)",
                     lblW + 30, ly + 1);
         }
@@ -346,6 +349,13 @@ public final class Charts {
         private String[] labels = new String[0];
         private String[] tips = new String[0];
         private int hover = -1;
+        private int mark = -1;
+
+        /** Marks one bar (the month playhead on the map screen); -1 clears it. */
+        public void setMark(int i) {
+            mark = i >= 0 && i < values.length ? i : -1;
+            repaint();
+        }
 
         public VBars() {
             setOpaque(false);
@@ -400,12 +410,19 @@ public final class Charts {
             for (int i = 0; i < n; i++) {
                 int bh = max > 0 ? (int) ((base - 6) * values[i] / max) : 0;
                 int x = 5 + i * bw;
-                g.setColor(i == hover ? blend(riskColor(0.6), Color.WHITE, 0.3)
-                                      : blend(RISK_MID, fg(), 0.25));
+                g.setColor(i == mark ? blend(RISK_MID, fg(), 0.62)
+                        : i == hover ? blend(riskColor(0.6), Color.WHITE, 0.3)
+                                     : blend(RISK_MID, fg(), 0.25));
                 g.fillRoundRect(x, base - bh, Math.max(1, bw - 2), Math.max(1, bh), 4, 4);
                 g.setColor(sub());
                 if (labels[i] != null && i % tickEvery == 0)
                     g.drawString(labels[i], x, h - 4);
+            }
+            // the playhead: a small arrow above the month the map is showing
+            if (mark >= 0 && mark < n) {
+                int x = 5 + mark * bw + Math.max(1, bw - 2) / 2;
+                g.setColor(fg());
+                g.fillPolygon(new int[] { x - 4, x + 4, x }, new int[] { 2, 2, 7 }, 3);
             }
             g.setColor(grid());
             g.drawLine(4, base, w - 4, base);
@@ -445,7 +462,7 @@ public final class Charts {
                         e.getValue() / (double) vMax };
             }
             series = pts;
-            xLabel = String.valueOf(min) + "–" + max;
+            xLabel = String.valueOf(min) + "-" + max;
             this.yLabel = yLabel;
             yMaxOverride = vMax;
             repaint();
@@ -468,7 +485,8 @@ public final class Charts {
             // diagonal reference on capture curves
             if ("strikes captured".equals(yLabel)) {
                 g.setColor(sub());
-                g.setStroke(new BasicStroke(1, 0, 0, 0, new float[] { 4, 4 }, 0));
+                g.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER,
+                        10f, new float[] { 4, 4 }, 0));
                 g.drawLine(l, t + ch, l + cw, t);
             }
 
@@ -492,6 +510,137 @@ public final class Charts {
                 px = x; py = y;
             }
         }
+    }
+
+    // ------------------------------------------------------------- paired bars
+
+    /**
+     * Two bars per group: the forecast (muted) beside what actually happened
+     * (amber), in the same unit on one scale. Reading one group answers the
+     * whole question: did the model say this month would be busy, and was it?
+     */
+    public static final class PairedBars extends JPanel {
+        private String[] labels = new String[0];
+        private double[] predicted = new double[0];
+        private double[] actual = new double[0];
+        private String legendA = "predicted", legendB = "actual";
+        private int hover = -1;
+
+        public PairedBars() {
+            setOpaque(false);
+            setToolTipText(" ");
+            addMouseMotionListener(new MouseAdapter() {
+                @Override public void mouseMoved(MouseEvent e) { hover = groupAt(e.getX()); repaint(); }
+            });
+            addMouseListener(new MouseAdapter() {
+                @Override public void mouseExited(MouseEvent e) { hover = -1; repaint(); }
+            });
+        }
+
+        public void setSeries(String[] labels, double[] predicted, double[] actual,
+                              String legendA, String legendB) {
+            this.labels = labels.clone();
+            this.predicted = predicted.clone();
+            this.actual = actual.clone();
+            this.legendA = legendA;
+            this.legendB = legendB;
+            revalidate();
+            repaint();
+        }
+
+        private int groupAt(int x) {
+            int n = Math.max(1, labels.length);
+            int gw = (getWidth() - 46 - 14) / n;
+            if (gw <= 0 || x < 46) return -1;
+            int i = (x - 46) / gw;
+            return (i >= 0 && i < labels.length) ? i : -1;
+        }
+
+        @Override public String getToolTipText(MouseEvent e) {
+            int i = groupAt(e.getX());
+            if (i < 0) return null;
+            return String.format(java.util.Locale.ROOT,
+                    "%s: model %.2f, actual %.2f strikes per day",
+                    labels[i], predicted[i], actual[i]);
+        }
+
+        @Override protected void paintComponent(Graphics g0) {
+            super.paintComponent(g0);
+            Graphics2D g = (Graphics2D) g0;
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            int w = getWidth(), h = getHeight();
+            int l = 46, r = 14, t = 34, b = 26;
+            int cw = w - l - r, ch = h - t - b;
+            int n = labels.length;
+            if (n == 0 || cw <= 0 || ch <= 0) {
+                g.setColor(sub());
+                g.drawString("no test-period data to compare", l, t + ch / 2);
+                return;
+            }
+
+            double max = 0;
+            for (int i = 0; i < n; i++) max = Math.max(max, Math.max(predicted[i], actual[i]));
+            max = niceMax(max);
+
+            g.setFont(getFont().deriveFont(10f));
+            FontMetrics fm = g.getFontMetrics();
+            for (int i = 0; i <= 4; i++) {
+                int y = t + ch * i / 4;
+                g.setColor(grid());
+                g.setStroke(new BasicStroke(1));
+                g.drawLine(l, y, w - r, y);
+                String s = axisNum(max * (4 - i) / 4);
+                g.setColor(sub());
+                g.drawString(s, Math.max(2, l - 8 - fm.stringWidth(s)), y + 3);
+            }
+            g.setColor(sub());
+            g.drawString("strikes/day", 4, t - 18);
+
+            g.setFont(getFont().deriveFont(11f));
+            fm = g.getFontMetrics();
+            int lx = l + 58;   // clear of the unit caption drawn above the axis
+            g.setColor(blend(sub(), fg(), 0.2));
+            g.fillRoundRect(lx, 9, 13, 8, 4, 4);
+            g.setColor(fg());
+            g.drawString(legendA, lx + 18, 17);
+            lx += 18 + fm.stringWidth(legendA) + 24;
+            g.setColor(blend(RISK_MID, fg(), 0.15));
+            g.fillRoundRect(lx, 9, 13, 8, 4, 4);
+            g.setColor(fg());
+            g.drawString(legendB, lx + 18, 17);
+
+            int gw = cw / n;
+            for (int i = 0; i < n; i++) {
+                int x0 = l + i * gw;
+                int bw = Math.max(3, (int) (gw * 0.32));
+                int pH = (int) Math.round(ch * predicted[i] / max);
+                int aH = (int) Math.round(ch * actual[i] / max);
+                g.setColor(blend(sub(), fg(), 0.2));
+                g.fillRoundRect(x0 + gw / 2 - bw - 2, t + ch - pH, bw, Math.max(1, pH), 3, 3);
+                g.setColor(blend(RISK_MID, fg(), hover == i ? 0f : 0.15f));
+                g.fillRoundRect(x0 + gw / 2 + 2, t + ch - aH, bw, Math.max(1, aH), 3, 3);
+                g.setColor(hover == i ? fg() : sub());
+                g.drawString(labels[i], x0 + gw / 2 - fm.stringWidth(labels[i]) / 2, h - 8);
+            }
+            g.setColor(grid());
+            g.drawLine(l, t + ch, w - r, t + ch);
+        }
+    }
+
+    /** Round an axis maximum up to a readable step (1, 1.5, 2, 2.5, 3, 4, 5, 6 or 8 x a power of ten). */
+    private static double niceMax(double v) {
+        if (v <= 0) return 1;
+        double p = Math.pow(10, Math.floor(Math.log10(v)));
+        for (double s : new double[] { 1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10 }) {
+            if (v <= s * p) return s * p;
+        }
+        return 10 * p;
+    }
+
+    private static String axisNum(double v) {
+        if (v >= 10) return String.valueOf(Math.round(v));
+        if (v >= 1) return String.format(java.util.Locale.ROOT, "%.1f", v);
+        return String.format(java.util.Locale.ROOT, "%.2f", v);
     }
 
     // ------------------------------------------------------------------ donut

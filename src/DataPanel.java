@@ -52,8 +52,7 @@ final class DataPanel extends JPanel {
         airportsTable.setRowHeight(22);
         airportsTable.setAutoCreateRowSorter(true);
         JScrollPane airportsScroll = new JScrollPane(airportsTable);
-        airportsScroll.setBorder(BorderFactory.createTitledBorder(
-                "Airports in this dataset (the other screens list every airport with ≥ 50 records)"));
+        airportsScroll.setBorder(BorderFactory.createTitledBorder("Airports in this dataset"));
         JScrollPane tableScroll = new JScrollPane(table);
         javax.swing.JSplitPane split = new javax.swing.JSplitPane(
                 javax.swing.JSplitPane.VERTICAL_SPLIT, tableScroll, airportsScroll);
@@ -61,13 +60,11 @@ final class DataPanel extends JPanel {
         add(split, BorderLayout.CENTER);
 
         JLabel help = new JLabel(
-                "<html><body style='width:880px'><b>How to get real data (free, legal):</b> the bulk "
-                + "download at wildlife.faa.gov comes as <b>Excel (.xlsx)</b> or Access — pick Excel, "
-                + "then import the file here directly; nothing to convert. The FAA search UI can also "
-                + "export per-airport results. The full Excel export is ~160 MB on disk and takes a "
-                + "minute or two to stream in. Press <b>FAA file format…</b> for the exact column "
-                + "layout this app expects. Data: FAA National Wildlife Strike Database, "
-                + "US public domain.</body></html>");
+                "<html><body style='width:880px'><b>How to get real data:</b> download the file from "
+                + "wildlife.faa.gov as <b>Excel (.xlsx)</b> and import it here. Nothing to convert. The "
+                + "FAA search page can also export single airports. The full export is about 160 MB and "
+                + "streams in a minute or two. Press <b>FAA file format</b> for the columns this app "
+                + "reads. Data: FAA National Wildlife Strike Database, US public domain.</body></html>");
         help.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
         add(help, BorderLayout.SOUTH);
 
@@ -82,8 +79,9 @@ final class DataPanel extends JPanel {
             tableModel.set(List.of());
             airportModel.set(null);
         } else {
-            summary.setText(String.format("%,d records · %d airports · demo=%b",
-                    ctx.data.size(), ctx.data.airportIds().size(), ctx.data.isDemo()));
+            summary.setText(String.format("%,d records, %d airports%s",
+                    ctx.data.size(), ctx.data.airportIds().size(),
+                    ctx.data.isDemo() ? " (demo)" : ""));
             tableModel.set(ctx.data.allRecords());
             airportModel.set(ctx.data);
         }
@@ -91,7 +89,7 @@ final class DataPanel extends JPanel {
 
     private void loadDemo() {
         ctx.set(DemoData.generate());
-        afterLoad("Demo dataset loaded (SYNTHETIC numbers, real-world-shaped patterns).");
+        afterLoad("Demo dataset loaded. The numbers are synthetic.");
     }
 
     private void importCsv() {
@@ -130,14 +128,14 @@ final class DataPanel extends JPanel {
                     FaaCsvParser.ParseResult r = get();
                     if (r == null || r.records().isEmpty()) {
                         JOptionPane.showMessageDialog(DataPanel.this,
-                                "No usable rows found — check that this is a FAA Wildlife "
-                                + "Strike Database export (Excel or CSV). See the "
-                                + "'FAA file format…' dialog for the expected layout.");
+                                "No usable rows found. Check that this is an FAA Wildlife "
+                                + "Strike Database export (Excel or CSV), and see the "
+                                + "FAA file format dialog for the expected layout.");
                         return;
                     }
                     ctx.set(new StrikeData(r.records(), false));
                     afterLoad(String.format(
-                            "Imported %,d records · skipped %,d rows · airports: %s · years %d–%d · "
+                            "Imported %,d records, skipped %,d rows, %s airports, years %d-%d, "
                                     + "columns matched: %s",
                             r.records().size(), r.skipped(), r.airports().size(),
                             r.minYear(), r.maxYear(), describeColumns(r.columns())));
@@ -182,16 +180,18 @@ final class DataPanel extends JPanel {
     private void showFormatDialog() {
         String html =
             "<html><body style='width:640px; line-height:1.4'>"
-            + "<h2>FAA National Wildlife Strike Database — file format</h2>"
+            + "<h2>FAA file format</h2>"
             + "<p>The bulk download from <b>wildlife.faa.gov</b> (Download Database → Excel) is a "
             + "workbook typically named <code>Public.xlsx</code>: one worksheet, the header in "
-            + "<b>row 1</b>, <b>102 columns (A–CX)</b>, one row per strike report — about 360,000 "
-            + "rows covering 1990–2026, ~160 MB on disk. Dates are stored as ISO text "
+            + "<b>row 1</b>, <b>102 columns (A to CX)</b>, one row per strike report, about 360,000 "
+            + "rows covering 1990 to 2026, ~160 MB on disk. Dates are stored as ISO text "
             + "(<code>1996-06-22</code>); serial-number dates in other exports are handled too.</p>"
             + "<h3>Columns StrikeScope reads</h3>"
             + "<table cellpadding=3 style='border-collapse:collapse'>"
             + "<tr><th align=left>Column</th><th align=left>Example values</th><th align=left>Used for</th></tr>"
             + "<tr><td><code>AIRPORT_ID</code></td><td>KDEN, KSMF, VIDP…</td><td>airport key (required)</td></tr>"
+            + "<tr><td><code>LATITUDE</code> / <code>LONGITUDE</code></td><td>39.860 / -104.674</td>"
+            + "<td>position on the Risk Map</td></tr>"
             + "<tr><td><code>INCIDENT_DATE</code></td><td>1996-06-22</td><td>date, month &amp; year model (required)</td></tr>"
             + "<tr><td><code>TIME</code></td><td>19:05 (or 0700, or blank)</td><td>hour-of-day model</td></tr>"
             + "<tr><td><code>TIME_OF_DAY</code></td><td>Dawn / Day / Dusk / Night</td><td>hour weights when TIME is blank</td></tr>"
@@ -214,7 +214,7 @@ final class DataPanel extends JPanel {
             + "AC_CLASS, AC_MASS, TYPE_ENG, NUM_ENGS, ENG_1_POS…ENG_4_POS, PHASE_OF_FLIGHT, "
             + "HEIGHT, SPEED, DISTANCE, SKY, PRECIPITATION, AOS, COST_REPAIRS, COST_OTHER, "
             + "COST_REPAIRS_INFL_ADJ, COST_OTHER_INFL_ADJ, INGESTED_OTHER, INDICATED_DAMAGE, "
-            + "DAMAGE_LEVEL, STR_/DAM_ component columns (radar, windshield, nose, engines 1–4, "
+            + "DAMAGE_LEVEL, STR_/DAM_ component columns (radar, windshield, nose, engines 1-4, "
             + "prop, wing/rotor, fuselage, landing gear, tail, lights, other), OTHER_SPECIFY, "
             + "EFFECT, EFFECT_OTHER, BIRD_BAND_NUMBER, SPECIES_ID, SPECIES, "
             + "OUT_OF_RANGE_SPECIES, REMARKS, REMAINS_COLLECTED, REMAINS_SENT, WARNED, NUM_SEEN, "
@@ -279,7 +279,7 @@ final class DataPanel extends JPanel {
                     if (r.damaged()) dmg++;
                     if (r.hour() >= 0 || (r.timeOfDay() != null && !r.timeOfDay().isBlank())) withTime++;
                 }
-                out.add(new Object[] { id, recs.size(), min + "–" + max,
+                out.add(new Object[] { id, recs.size(), min + "-" + max,
                         String.format("%.1f%%", 100.0 * dmg / Math.max(1, recs.size())),
                         String.format("%.0f%%", 100.0 * withTime / Math.max(1, recs.size())) });
             }

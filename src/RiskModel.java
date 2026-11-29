@@ -197,6 +197,39 @@ public final class RiskModel {
     }
 
     /**
+     * One month of the test period: what the model expected next to what the
+     * record shows. Both columns are strikes per day, so they share a scale.
+     */
+    public record MonthCompare(int month, double predictedPerDay, double actualPerDay,
+                               int actualStrikes, int testDays) {}
+
+    /**
+     * Predicted vs observed strikes per day, month by month. The model is built
+     * from years up to trainUpToYear; the observed column comes from the later
+     * years, which the model never saw. Test days are calendar days, not days
+     * with a report, so a quiet month cannot flatter itself.
+     */
+    public List<MonthCompare> compareMonths(int trainUpToYear) {
+        int[] strikes = new int[12];
+        int[] days = new int[12];
+        LocalDate min = null, max = null;
+        for (var r : recordsForAirport()) {
+            if (r.date().getYear() <= trainUpToYear) continue;
+            strikes[r.date().getMonthValue() - 1]++;
+            if (min == null || r.date().isBefore(min)) min = r.date();
+            if (max == null || r.date().isAfter(max)) max = r.date();
+        }
+        List<MonthCompare> out = new ArrayList<>();
+        if (min == null) return out;
+        for (LocalDate d = min; !d.isAfter(max); d = d.plusDays(1)) days[d.getMonthValue() - 1]++;
+        for (int m = 0; m < 12; m++) {
+            double actual = days[m] == 0 ? 0 : strikes[m] / (double) days[m];
+            out.add(new MonthCompare(m + 1, monthBase[m], actual, strikes[m], days[m]));
+        }
+        return out;
+    }
+
+    /**
      * Validation must rank the test-period days, so it needs the raw records.
      * The model is fitted on training years only (up to and including
      * trainUpToYear); all later years form the test period.
@@ -210,6 +243,18 @@ public final class RiskModel {
         RiskModel m = new RiskModel(train, "x");
         m.recordsForAirportCache = records;   // full set, for test-period actuals
         return m.validate(trainUpToYear);
+    }
+
+    /** Same train/test split as validate(), for the month-by-month comparison. */
+    public static List<MonthCompare> compareMonths(List<FaaCsvParser.StrikeRecord> records,
+                                                   int trainUpToYear) {
+        List<FaaCsvParser.StrikeRecord> train = new ArrayList<>();
+        for (var r : records) {
+            if (r.date().getYear() <= trainUpToYear) train.add(r);
+        }
+        RiskModel m = new RiskModel(train, "x");
+        m.recordsForAirportCache = records;   // full set, for test-period actuals
+        return m.compareMonths(trainUpToYear);
     }
 
     public record Validation(double capture10, double capture20, double correlation,

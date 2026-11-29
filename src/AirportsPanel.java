@@ -39,8 +39,6 @@ final class AirportsPanel extends JPanel {
         JPanel top = new JPanel();
         top.add(new JLabel("Show airports with: "));
         top.add(minRecords);
-        top.add(javax.swing.Box.createHorizontalStrut(14));
-        top.add(new JLabel("(rows sorted by strike volume)"));
         add(top, BorderLayout.NORTH);
 
         heat.setNormMode(Charts.Heatmap.Norm.NONE);   // every row is peak-normalised already
@@ -107,7 +105,7 @@ final class AirportsPanel extends JPanel {
                     double[][] vals = get();
                     String[] labels = new String[ids.size()];
                     for (int i = 0; i < ids.size(); i++) {
-                        labels[i] = String.format("%s · %,d", ids.get(i),
+                        labels[i] = String.format("%s (%,d)", ids.get(i),
                                 data.recordsFor(ids.get(i)).size());
                     }
                     heat.setValues(vals, labels);
@@ -126,9 +124,9 @@ final class AirportsPanel extends JPanel {
 
     private static String noteText(int shown, int min) {
         return "<html><body style='width:880px'>Each row is one airport; each cell is that "
-                + "airport's peak risk index for the month (its own busiest month+hour = 100, so "
-                + "every row is directly readable). Rows are sorted by the number of REPORTED "
-                + "strikes — reporting effort differs wildly between airports, so a row's "
+                + "airport's peak risk index for the month (its own busiest month+hour = 100). "
+                + "Rows are sorted by the number of REPORTED "
+                + "strikes. Reporting effort differs between airports, so a row's "
                 + "brightness measures when strikes cluster, not how dangerous the airport is. "
                 + "<code>ZZZZ</code> is the FAA's code for strikes reported without an "
                 + "identifiable airport, so it usually tops the list. "

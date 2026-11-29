@@ -87,7 +87,7 @@ final class DashboardPanel extends JPanel {
         gaugeCard.add(peakLabel, BorderLayout.SOUTH);
 
         JPanel weekCard = new JPanel(new BorderLayout());
-        weekCard.add(new JLabel("7-day outlook — relative strike-risk index by hour"),
+        weekCard.add(new JLabel("7-day outlook: risk index by hour"),
                 BorderLayout.NORTH);
         JScrollPane weekScroll = new JScrollPane(week);
         weekScroll.setBorder(null);
@@ -103,8 +103,8 @@ final class DashboardPanel extends JPanel {
         briefing.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12).deriveFont(12.5f));
         JScrollPane sp = new JScrollPane(briefing);
         sp.setPreferredSize(new Dimension(100, 190));
-        sp.setBorder(BorderFactory.createTitledBorder("Risk briefing (auto-generated)"));
-        JButton export = new JButton("Export briefing as .txt");
+        sp.setBorder(BorderFactory.createTitledBorder("Risk briefing"));
+        JButton export = new JButton("Export .txt");
         export.addActionListener(e -> exportBriefing());
         JPanel south = new JPanel(new BorderLayout());
         south.add(sp, BorderLayout.CENTER);
@@ -147,8 +147,8 @@ final class DashboardPanel extends JPanel {
         airports.removeAllItems();
         if (ctx.data == null) {
             stateBanner.setVisible(true);
-            stateBanner.setText("  No dataset loaded — open 'Data & Import', import the FAA Excel file "
-                    + "(or load the demo dataset), then come back here.  ");
+            stateBanner.setText("  No dataset loaded. Open Data & Import, import the FAA Excel file "
+                    + "or load the demo dataset, then come back.  ");
             return;
         }
         stateBanner.setVisible(false);
@@ -175,7 +175,7 @@ final class DashboardPanel extends JPanel {
         int h = hour.getValue();
 
         gauge.setValue(m.riskIndex(day.getMonthValue(), h));
-        peakLabel.setText(String.format("Hourly peak: %02d:00 local   ·   busiest month: %s   ·   data years: %s",
+        peakLabel.setText(String.format("Hourly peak: %02d:00 local  |  busiest month: %s  |  data years: %s",
                 m.peakHour(), RiskModel.MONTHS[m.peakMonth()], m.yearRange()));
 
         String[] rowLabels = new String[7];
@@ -195,7 +195,7 @@ final class DashboardPanel extends JPanel {
         StringBuilder b = new StringBuilder();
         b.append("STRIKESCOPE RISK BRIEFING\n");
         b.append(String.format("AIRPORT : %s      DATE: %s%n", id, day));
-        b.append(String.format("RISK    : %d/100 (%s) for %02d:00 local — RELATIVE to this airport's own climatology%n",
+        b.append(String.format("RISK    : %d/100 (%s) for %02d:00 local (relative index, own climatology)%n",
                 m.riskIndex(day.getMonthValue(), hour),
                 Charts.riskLabel(m.riskIndex(day.getMonthValue(), hour)), hour));
         List<Integer> topHours = topHours(m, day.getMonthValue(), 3);

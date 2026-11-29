@@ -50,19 +50,27 @@ final class DemoData {
             new Species("Purple Heron", "Large", 0.4)
     };
 
-    record AirportDef(String id, String name, Species[] species,
+    /**
+     * lat/lon are the real airport positions, in decimal degrees. They are
+     * checked against the OurAirports public dataset so the demo airport lands
+     * in the right place on the risk map; the strike numbers stay synthetic.
+     */
+    record AirportDef(String id, String name, double lat, double lon, Species[] species,
                       double[] monthSeason, double[] hourSeason, double damageBase) {}
 
     private static final AirportDef[] AIRPORTS = {
-            new AirportDef("KDEN", "Denver Intl (synthetic demo)", KDEN,
+            new AirportDef("KDEN", "Denver Intl (synthetic demo)",
+                    39.860027, -104.673792, KDEN,
                     season(.5, .6, 1.0, 1.35, 1.9, 2.1, 1.9, 1.8, 1.5, 1.0, .65, .45),
                     hourCurve(true),
                     .06),
-            new AirportDef("VIDP", "Delhi Indira Gandhi (synthetic demo)", VIDP,
+            new AirportDef("VIDP", "Delhi Indira Gandhi (synthetic demo)",
+                    28.555630, 77.095190, VIDP,
                     season(2.3, 2.4, 1.2, .6, .4, .35, .3, .35, .7, 1.4, 2.1, 2.35),
                     hourCurve(false),
                     .09),
-            new AirportDef("WSSS", "Singapore Changi (synthetic demo)", WSSS,
+            new AirportDef("WSSS", "Singapore Changi (synthetic demo)",
+                    1.350190, 103.994003, WSSS,
                     season(1.2, 1.3, 1.4, 1.1, .85, .7, .75, .85, 1.3, 1.55, 1.7, 1.4),
                     hourCurve(true),
                     .05)
@@ -113,7 +121,7 @@ final class DemoData {
                         boolean damaged = lcg(seed++) < a.damageBase
                                 * (sp.size.equals("Large") ? 2.6 : sp.size.equals("Medium") ? 1.4 : 1.0);
                         out.add(new FaaCsvParser.StrikeRecord(
-                                a.id(), date, hour, bucket(hour),
+                                a.id(), a.lat(), a.lon(), date, hour, bucket(hour),
                                 pickPhase(lcg(seed++)), sp.name, sp.size, qty, damaged,
                                 pickSky(lcg(seed++)), pickPrecip(lcg(seed++)),
                                 "Regional Air (demo)", "A320/737 (demo)"));

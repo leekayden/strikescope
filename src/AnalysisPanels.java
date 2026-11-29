@@ -10,6 +10,7 @@ import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JSpinner;
+import javax.swing.JTabbedPane;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingWorker;
 
@@ -55,8 +56,8 @@ final class AnalysisPanels {
             add(strips, BorderLayout.SOUTH);
 
             JLabel note = new JLabel(
-                    "<html><body style='width:640px'>Each cell is the model's relative risk index for that "
-                    + "month and hour (hover for values). Dawn and dusk columns usually dominate: bird "
+                    "<html><body style='width:640px'>Each cell is the model's risk index for that "
+                    + "month and hour. Dawn and dusk columns usually dominate: bird "
                     + "movement concentrates around sunrise and sunset, and strike reports follow that "
                     + "rhythm. Damaging strikes cluster by species size, so the damage-weighted view "
                     + "shifts towards the months when larger birds are present.</body></html>");
@@ -130,7 +131,7 @@ final class AnalysisPanels {
             for (int mo = 1; mo <= 12; mo++) {
                 monthVals[mo - 1] = m.monthRate(mo);
                 monthLabels[mo - 1] = RiskModel.MONTHS[mo - 1];
-                monthTips[mo - 1] = String.format("%s — %.2f reported strikes/day",
+                monthTips[mo - 1] = String.format("%s: %.2f reported strikes/day",
                         RiskModel.MONTHS[mo - 1], m.monthRate(mo));
             }
             monthBars.setValues(monthVals, monthLabels, monthTips);
@@ -140,7 +141,7 @@ final class AnalysisPanels {
             for (int h = 0; h < 24; h++) {
                 hourVals[h] = m.hourWeightOf(h);
                 hourLabels[h] = String.format("%02d", h);
-                hourTips[h] = String.format("%02d:00 local — weight %.2f (busiest hour = 24)",
+                hourTips[h] = String.format("%02d:00 local, weight %.2f",
                         h, m.hourWeightOf(h));
             }
             hourBars.setValues(hourVals, hourLabels, hourTips);
@@ -237,9 +238,9 @@ final class AnalysisPanels {
             damage.setValues(new int[] { p.total - p.damaged, p.damaged });
             yearly.setYearly(p.perYear, "strikes/yr");
             stats.setText(String.format(
-                    "<html><body style='width:900px'>%s — %d reported strikes in the dataset, "
-                    + "%.1f%% involving damage. Remember: these are REPORTED strikes; comparison "
-                    + "across airports mostly measures reporting effort, not just risk.</body></html>",
+                    "<html><body style='width:900px'>%s: %d reported strikes, %.1f%% involving damage. "
+                    + "These are REPORTED strikes, so cross-airport comparison mostly measures "
+                    + "reporting effort.</body></html>",
                     id, p.total, 100.0 * p.damaged / Math.max(1, p.total)));
         }
     }
@@ -253,6 +254,7 @@ final class AnalysisPanels {
         private final JSpinner cutoff = new JSpinner(new SpinnerNumberModel(2018, 1990, 2030, 1));
         private final JButton run = new JButton("Run backtest");
         private final Charts.Line curve = new Charts.Line();
+        private final Charts.PairedBars compare = new Charts.PairedBars();
         private final JLabel result = new JLabel(" ");
 
         Validation(AppContext ctx, BiConsumer<Boolean, String> busy) {
@@ -269,15 +271,30 @@ final class AnalysisPanels {
             top.add(run);
             add(top, BorderLayout.NORTH);
 
-            add(curve, BorderLayout.CENTER);
-
-            JLabel note = new JLabel(
+            JPanel curveTab = new JPanel(new BorderLayout());
+            curveTab.add(curve, BorderLayout.CENTER);
+            JLabel curveNote = new JLabel(
                     "<html><body style='width:640px'>Days in the test years are ranked by predicted "
                     + "risk. The dashed diagonal is what a useless model achieves. If the solid curve "
-                    + "bulges above it, risk does concentrate where the model says — the numbers below "
-                    + "quantify that with the top-10% / top-20% capture rates.</body></html>");
-            note.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
-            add(note, BorderLayout.SOUTH);
+                    + "bulges above it, risk does concentrate where the model says.</body></html>");
+            curveNote.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+            curveTab.add(curveNote, BorderLayout.SOUTH);
+
+            JPanel cmpTab = new JPanel(new BorderLayout());
+            cmpTab.add(compare, BorderLayout.CENTER);
+            JLabel cmpNote = new JLabel(
+                    "<html><body style='width:640px'><b>Grey:</b> what the model expected for that "
+                    + "month, learned only from the years up to the cutoff. <b>Amber:</b> what the "
+                    + "test years actually recorded, as strikes per day. Both bars share one scale, "
+                    + "so a pair that does not line up is a month the model got wrong. Hover a month "
+                    + "for the exact numbers.</body></html>");
+            cmpNote.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
+            cmpTab.add(cmpNote, BorderLayout.SOUTH);
+
+            javax.swing.JTabbedPane tabs = new javax.swing.JTabbedPane();
+            tabs.addTab("Predicted vs actual", cmpTab);
+            tabs.addTab("Capture curve", curveTab);
+            add(tabs, BorderLayout.CENTER);
 
             JPanel res = new JPanel(new BorderLayout());
             res.add(result, BorderLayout.CENTER);
@@ -312,8 +329,27 @@ final class AnalysisPanels {
             run.setEnabled(ctx.data != null && airports.getSelectedItem() != null);
         }
 
-        private void runBacktest() {
-            String id = (String) airports.getSelectedItem();
+        /** Month-level prediction from the training years beside the test years. */
+        private void showCompare(String airport, int cut) {
+            var rows = RiskModel.compareMonths(ctx.data.recordsFor(airport), cut);
+            if (rows.isEmpty()) {
+                compare.setSeries(new String[0], new double[0], new double[0], "predicted", "actual");
+                return;
+            }
+            String[] labels = new String[rows.size()];
+            double[] pred = new double[rows.size()];
+            double[] act = new double[rows.size()];
+            for (int i = 0; i < rows.size(); i++) {
+                var r = rows.get(i);
+                labels[i] = RiskModel.MONTHS[r.month() - 1];
+                pred[i] = r.predictedPerDay();
+                act[i] = r.actualPerDay();
+            }
+            compare.setSeries(labels, pred, act,
+                    "predicted (trained to " + cut + ")", "actual (after " + cut + ")");
+        }
+
+        private void runBacktest() {            String id = (String) airports.getSelectedItem();
             if (id == null || ctx.data == null) {
                 result.setText("<html><body style='width:260px'>Load a dataset first "
                         + "(Data &amp; Import), then pick an airport.</body></html>");
@@ -333,6 +369,7 @@ final class AnalysisPanels {
                     try {
                         var v = get();
                         curve.setSeries(v.captureCurve(), "% of days (risk-ranked)", "strikes captured");
+                        showCompare(airport, cut);
                         if (v.testStrikes() == 0) {
                             result.setText(String.format(
                                     "<html><body style='width:260px'>%s has no records after %d, "

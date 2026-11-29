@@ -24,12 +24,23 @@ public final class FaaCsvParser {
 
     public interface RowConsumer { void row(String[] cells); }
 
-    /** One strike report. hour == -1 when the report has no usable clock time. */
+    /**
+     * One strike report. hour == -1 when the report has no usable clock time.
+     * lat/lon are decimal degrees copied from the export's LATITUDE and
+     * LONGITUDE columns, or NaN when the file has neither: the risk map needs
+     * them, the rest of the app does not.
+     */
     public record StrikeRecord(
-            String airportId, LocalDate date, int hour, String timeOfDay,
+            String airportId, double lat, double lon,
+            LocalDate date, int hour, String timeOfDay,
             String phase, String species, String size, int quantity,
             boolean damaged, String sky, String precip,
             String operator, String aircraft) {
+
+        /** True when this report carries a usable position. */
+        public boolean located() {
+            return !Double.isNaN(lat) && !Double.isNaN(lon) && !(lat == 0 && lon == 0);
+        }
 
         public String hourText() {
             if (hour >= 0) return String.format("%02d:00", hour);
@@ -68,7 +79,8 @@ public final class FaaCsvParser {
     // ------------------------------------------------------------ accumulator
 
     private static final class Acc implements RowConsumer {
-        int cAirport = -1, cDate = -1, cTime = -1, cTod = -1, cPhase = -1,
+        int cAirport = -1, cLat = -1, cLon = -1,
+            cDate = -1, cTime = -1, cTod = -1, cPhase = -1,
             cSpecies = -1, cSize = -1, cQty = -1, cDamage = -1, cSky = -1,
             cPrecip = -1, cOperator = -1, cAircraft = -1;
 
@@ -100,7 +112,9 @@ public final class FaaCsvParser {
             String tod = field(f, cTod);
             if (hour < 0 && !tod.isEmpty()) hour = hourFromBucket(tod);
 
-            records.add(new StrikeRecord(airport, pd.date, hour,
+            records.add(new StrikeRecord(airport,
+                    coordinate(field(f, cLat), 90), coordinate(field(f, cLon), 180),
+                    pd.date, hour,
                     tod.isEmpty() ? null : tod,
                     field(f, cPhase), field(f, cSpecies), field(f, cSize),
                     parseQty(field(f, cQty)), isDamaged(field(f, cDamage)),
@@ -122,6 +136,8 @@ public final class FaaCsvParser {
             for (int i = 0; i < header.length; i++) {
                 String h = norm(header[i]);
                 if (cAirport < 0 && (h.equals("airport id") || h.equals("airport code"))) cAirport = i;
+                if (cLat < 0 && h.startsWith("latitude")) cLat = i;
+                if (cLon < 0 && h.startsWith("longitude")) cLon = i;
                 if (cDate < 0 && (h.contains("incident date") || h.equals("flight date") || h.equals("date"))) cDate = i;
                 if (cTime < 0 && h.equals("time")) cTime = i;
                 if (cTod < 0 && h.contains("time of day")) cTod = i;
@@ -145,6 +161,8 @@ public final class FaaCsvParser {
             if (cSpecies < 0) cSpecies = speciesFb;
             // remember the raw header text behind each field so the UI can report it
             recordMapping(header, "airport", cAirport);
+            recordMapping(header, "latitude", cLat);
+            recordMapping(header, "longitude", cLon);
             recordMapping(header, "date", cDate);
             recordMapping(header, "time", cTime);
             recordMapping(header, "time of day", cTod);
@@ -175,6 +193,17 @@ public final class FaaCsvParser {
 
     private static String field(String[] f, int idx) {
         return idx >= 0 && idx < f.length ? f[idx].trim() : "";
+    }
+
+    /** Decimal degrees from a cell; NaN when blank, unparseable or out of range. */
+    private static double coordinate(String s, double limit) {
+        if (s == null || s.isBlank()) return Double.NaN;
+        try {
+            double v = Double.parseDouble(s.replace(',', '.').trim());
+            return Math.abs(v) <= limit ? v : Double.NaN;
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
     }
 
     /** "33105.5" -> "1990-09-09 12:00" (Excel serial, epoch 1899-12-30). */

@@ -19,8 +19,8 @@ import javax.swing.JLabel;
 final class MainFrame extends javax.swing.JFrame {
 
     private static final String[] NAV = {
-            "Dashboard", "Risk Explorer", "Airports", "Airport Profile", "Validation",
-            "Data & Import", "About & Ethics"
+            "Dashboard", "Risk Explorer", "Airports", "Risk Map", "Airport Profile",
+            "Validation", "Data & Import", "About"
     };
 
     private final AppContext ctx = new AppContext();
@@ -34,12 +34,22 @@ final class MainFrame extends javax.swing.JFrame {
     private final DashboardPanel dashboard = new DashboardPanel(ctx);
     private final AnalysisPanels.Explorer explorer = new AnalysisPanels.Explorer(ctx);
     private final AirportsPanel airportsPanel = new AirportsPanel(ctx, this::setBusy);
+    private final MapPanel mapPanel = new MapPanel(ctx, this::openProfile);
     private final AnalysisPanels.AirportProfile profile = new AnalysisPanels.AirportProfile(ctx);
     private final AnalysisPanels.Validation validation = new AnalysisPanels.Validation(ctx, this::setBusy);
     private final DataPanel dataPanel = new DataPanel(ctx, this::refreshAll, this::setBusy);
 
+    // every dataset page is wrapped so a missing dataset shows the red
+    // no-data cross instead of an empty, half-built screen
+    private final DataGate dashboardGate;
+    private final DataGate explorerGate;
+    private final DataGate airportsGate;
+    private final DataGate mapGate;
+    private final DataGate profileGate;
+    private final DataGate validationGate;
+
     MainFrame() {
-        setTitle("StrikeScope — Bird Strike Risk Explorer (FAA National Wildlife Strike Database)");
+        setTitle("StrikeScope");
         setDefaultCloseOperation(EXIT_ON_CLOSE);
         setSize(1240, 820);
         setMinimumSize(new Dimension(1024, 700));
@@ -63,8 +73,7 @@ final class MainFrame extends javax.swing.JFrame {
         sidebar.add(Box.createVerticalGlue(), BorderLayout.CENTER);
         JLabel brand = new JLabel(
                 "<html><div style='padding:10px'><b>STRIKESCOPE</b> v" + AppVersion.VERSION
-                + "<br><span style='color:#8aa'>"
-                + "bird strike risk explorer<br>student project AY2026/27</span></div></html>");
+                + "<br><span style='color:#8aa'>student project AY2026/27</span></div></html>");
         sidebar.add(brand, BorderLayout.SOUTH);
         nav.addListSelectionListener(e -> {
             String v = nav.getSelectedValue();
@@ -74,13 +83,20 @@ final class MainFrame extends javax.swing.JFrame {
             }
         });
 
-        content.add(dashboard, NAV[0]);
-        content.add(explorer, NAV[1]);
-        content.add(airportsPanel, NAV[2]);
-        content.add(profile, NAV[3]);
-        content.add(validation, NAV[4]);
-        content.add(dataPanel, NAV[5]);
-        content.add(aboutPanel(), NAV[6]);
+        dashboardGate = new DataGate(dashboard);
+        explorerGate = new DataGate(explorer);
+        airportsGate = new DataGate(airportsPanel);
+        mapGate = new DataGate(mapPanel);
+        profileGate = new DataGate(profile);
+        validationGate = new DataGate(validation);
+        content.add(dashboardGate, NAV[0]);
+        content.add(explorerGate, NAV[1]);
+        content.add(airportsGate, NAV[2]);
+        content.add(mapGate, NAV[3]);
+        content.add(profileGate, NAV[4]);
+        content.add(validationGate, NAV[5]);
+        content.add(dataPanel, NAV[6]);
+        content.add(aboutPanel(), NAV[7]);
 
         banner.setOpaque(true);
         banner.setBorder(BorderFactory.createEmptyBorder(6, 14, 6, 14));
@@ -89,7 +105,7 @@ final class MainFrame extends javax.swing.JFrame {
         banner.setVisible(false);
         banner.setFont(banner.getFont().deriveFont(Font.BOLD, 12.5f));
 
-        javax.swing.JLabel statusBar = new javax.swing.JLabel("  Current page: Dashboard");
+        javax.swing.JLabel statusBar = new javax.swing.JLabel("  Dashboard");
         statusBar.setBorder(BorderFactory.createEmptyBorder(4, 14, 4, 14));
         statusBar.setForeground(new java.awt.Color(150, 160, 175));
         this.statusBar = statusBar;
@@ -117,36 +133,72 @@ final class MainFrame extends javax.swing.JFrame {
         ctx.onAirportChange = () -> {
             dashboard.syncAirport();
             explorer.syncAirport();
+            mapPanel.syncAirport();
             profile.syncAirport();
             validation.syncAirport();
         };
 
         // start empty: the Data & Import screen explains both options
-        nav.setSelectedIndex(5);
-        cards.show(content, NAV[5]);
+        nav.setSelectedIndex(6);
+        cards.show(content, NAV[6]);
+        updateGates();
     }
 
     private void refreshAll() {
         dashboard.refresh();
         explorer.refresh();
         airportsPanel.refresh();
+        mapPanel.refresh();
         profile.refresh();
         validation.refresh();
         dataPanel.refresh();
+        updateGates();
         updateStatusText();
         boolean demo = ctx.data != null && ctx.data.isDemo();
         banner.setVisible(demo);
-        banner.setText("  DEMO DATA — synthetic numbers shaped like real patterns (3 airports: "
-                + "KDEN, VIDP, WSSS). Import the official FAA Excel export (Data & Import) for "
-                + "real analysis with 2,800+ airports.  ");
+        banner.setText("  DEMO DATA: synthetic numbers for KDEN, VIDP and WSSS. "
+                + "Import the FAA Excel export in Data & Import for real analysis.  ");
+    }
+
+    /**
+     * Blank every page whose numbers come from the dataset while there is
+     * nothing to draw: no dataset at all, or a dataset too small to model
+     * (no airport with 50 or more reports). Data & Import and About stay live.
+     */
+    private void updateGates() {
+        boolean hasData = ctx.data != null;
+        boolean hasModels = hasData && !ctx.models.isEmpty();
+        String noData = "No dataset loaded. Import the FAA export, or load the demo dataset, "
+                + "in Data & Import.";
+        String noModels = hasData
+                ? "No airport in this dataset has 50 or more reports, so no risk model can be "
+                        + "built. Import the full FAA export, or load the demo dataset."
+                : noData;
+        dashboardGate.setUnavailable(!hasModels, noModels);
+        explorerGate.setUnavailable(!hasModels, noModels);
+        profileGate.setUnavailable(!hasModels, noModels);
+        validationGate.setUnavailable(!hasModels, noModels);
+        airportsGate.setUnavailable(!hasData, noData);
+        mapGate.setUnavailable(!hasData, noData);
     }
 
     private void updateStatusText() {
         String page = nav.getSelectedValue() == null ? "-" : nav.getSelectedValue();
-        statusBar.setText("  Current page: " + page + (ctx.data == null
-                ? "   ·   no dataset loaded"
-                : "   ·   " + String.format("%,d", ctx.data.size()) + " records loaded"
-                        + (ctx.selectedAirport != null ? "   ·   airport: " + ctx.selectedAirport : "")));
+        statusBar.setText("  " + page + (ctx.data == null
+                ? "  |  no dataset loaded"
+                : "  |  " + String.format("%,d", ctx.data.size()) + " records"
+                        + (ctx.selectedAirport != null ? "  |  " + ctx.selectedAirport : "")));
+    }
+
+    /** Double-click on a dot in the risk map: jump to that airport profile. */
+    private void openProfile(String airport) {
+        ctx.selectAirport(airport);
+        // the profile screen lists modelable airports only (50+ records)
+        if (ctx.models.containsKey(airport)) {
+            nav.setSelectedIndex(4);   // Airport Profile
+        } else {
+            statusBar.setText("  " + airport + " has too few records for a profile (needs 50+)");
+        }
     }
 
     /** Called by long-running tasks (import, backtest): shows the progress bar. */
@@ -160,45 +212,44 @@ final class MainFrame extends javax.swing.JFrame {
     private JScrollPane aboutPanel() {
         JEditorPane ep = new JEditorPane("text/html",
                 "<html><body style='width:860px; padding:14px; line-height:1.45'>"
-                + "<p style='color:#7a8a99'><b>Version " + AppVersion.VERSION + "</b> — this app "
-                + "checks GitHub Releases in the background and updates itself silently; "
-                + "progress appears on the status bar when an update lands.</p>"
+                + "<p style='color:#7a8a99'><b>Version " + AppVersion.VERSION + "</b>. The app checks "
+                + "GitHub Releases in the background and updates itself. Progress shows on the status bar.</p>"
                 + "<h2>What this tool does</h2>"
-                + "<p>StrikeScope turns an airport's own strike history into a <b>relative risk "
-                + "index by month and hour of day</b>, so a fixed-size wildlife-control team can be "
-                + "pre-positioned in the windows where strikes historically cluster. It does not "
-                + "detect birds and it does not promise zero strikes — it answers <i>when</i>, not "
-                + "<i>whether</i>.</p>"
-                + "<p>Every heatmap in the app (the 7-day outlook, the month×hour explorer and the "
-                + "cross-airport <b>Airports</b> screen) is coloured by that index; the Airports "
-                + "screen shows one row per airport so peak months can be compared across the "
-                + "whole database at once.</p>"
-                + "<h2>Model (deliberately simple and explainable)</h2>"
-                + "<p><code>risk(month, hour) = mean reported strikes per day in that month × "
-                + "hour-of-day activity weight</code>, normalised to the airport's own peak (0–100). "
-                + "Hour weights blend two sources: strikes with a recorded clock time, and the "
-                + "Dawn/Day/Dusk/Night bucket of the remaining reports. No black box: every number "
-                + "can be traced back to a count.</p>"
-                + "<h2>Honest limitations (they matter for the engineering report)</h2>"
+                + "<p>StrikeScope turns an airport's own strike history into a <b>relative risk index "
+                + "by month and hour of day</b>, so a wildlife-control team can cover the windows where "
+                + "strikes cluster. It does not detect birds and it does not promise zero strikes. "
+                + "It answers <i>when</i>, not <i>whether</i>.</p>"
+                + "<p>The 7-day outlook, the month by hour explorer and the cross-airport Airports screen "
+                + "all use that index. The Airports screen shows one row per airport, so peak months "
+                + "compare across the whole database.</p>"
+                + "<p>The <b>Risk Map</b> puts every airport on a map of the contiguous United States "
+                + "and colours it by damaging activity for the month you pick. It reads the LATITUDE "
+                + "and LONGITUDE columns of the FAA export. The state outlines come from Natural Earth "
+                + "(naturalearthdata.com), which is public domain.</p>"
+                + "<h2>Model</h2>"
+                + "<p><code>risk(month, hour) = mean reported strikes per day in that month x "
+                + "hour-of-day activity weight</code>, normalised to the airport's own peak (0 to 100). "
+                + "Hour weights blend strikes with a recorded clock time and the Dawn/Day/Dusk/Night "
+                + "bucket of the rest. Every number traces back to a count.</p>"
+                + "<h2>Limitations</h2>"
                 + "<ul>"
-                + "<li><b>Reporting bias.</b> The database counts REPORTED strikes. Reporting "
-                + "improved massively since 1990, and airports with active wildlife programmes "
-                + "report more. Cross-airport comparisons mostly measure reporting effort.</li>"
+                + "<li><b>Reporting bias.</b> The database counts REPORTED strikes. Reporting improved "
+                + "since 1990, and airports with active programmes report more. Cross-airport comparison "
+                + "mostly measures reporting effort.</li>"
                 + "<li><b>Relative, not absolute.</b> 80/100 does not mean '80% chance of a strike'.</li>"
-                + "<li><b>Traffic exposure.</b> Busier years have more strikes; a serious version "
-                + "normalises per aircraft movement (available from FAA/BTS).</li>"
-                + "<li><b>Weather not modelled yet.</b> The index is climatology; the next step is "
-                + "conditioning on wind, visibility and season from METAR archives.</li>"
+                + "<li><b>Traffic exposure.</b> Busier years have more strikes. A serious version "
+                + "normalises per aircraft movement (FAA/BTS data).</li>"
+                + "<li><b>Weather not modelled yet.</b> The index is climatology. The next step is wind, "
+                + "visibility and season from METAR archives.</li>"
                 + "</ul>"
-                + "<h2>Data & sources</h2>"
-                + "<p>FAA National Wildlife Strike Database — wildlife.faa.gov (US public domain). "
-                + "Species names in the demo dataset are plausible for each airport but the demo "
-                + "numbers are synthetic. Verification of all facts and figures was done against "
-                + "the FAA's own annual report series.</p>"
-                + "<h2>Where this could go next</h2>"
-                + "<p>Weather-conditioned risk (METAR archive), damage-severity modelling by "
-                + "species mass, per-runway risk from ADS-B approach tracks, and a patrol-schedule "
-                + "optimiser that converts the risk grid into staff rosters.</p>"
+                + "<h2>Data</h2>"
+                + "<p>FAA National Wildlife Strike Database, wildlife.faa.gov (US public domain). Species "
+                + "names in the demo dataset are plausible per airport, but the demo numbers are "
+                + "synthetic. Figures were checked against the FAA's annual report series.</p>"
+                + "<h2>Next steps</h2>"
+                + "<p>Weather-conditioned risk (METAR archive), damage severity by species mass, "
+                + "per-runway risk from ADS-B tracks, and a patrol-schedule optimiser that turns the "
+                + "risk grid into staff rosters.</p>"
                 + "</body></html>");
         ep.setEditable(false);
         ep.setBorder(null);

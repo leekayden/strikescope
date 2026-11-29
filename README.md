@@ -55,15 +55,32 @@ from a classes folder (dev mode) detects updates but never self-modifies.
   month, each row scaled to that airport's own peak. With the real FAA file
   this shows all 2,800+ airports at once (`ZZZZ` = FAA code for strikes
   reported without an identifiable airport).
+- **Risk Map** — the contiguous United States with one dot per airport, placed
+  from the export's `LATITUDE` and `LONGITUDE` columns. Colour and dot size
+  grade the month you pick, by damaging strikes, all strikes or damage share.
+  Months share one scale, so July and January compare directly. A month slider
+  with a **Play** button sweeps the year — one month per second, December
+  wrapping back to January — and while it moves, a marker rides the seasonal
+  curve below: the map shows *where* in the country, the curve shows *when* in
+  the season. Hover a dot for its numbers; double-click to open that airport's
+  profile. Alaska, Hawaii and the territories are not drawn.
 - **Airport Profile** — top species, phase of flight, damage donut, strikes
   per year.
-- **Validation** — train/test backtest with capture curve, top-10%/20%
-  capture rates and day-level correlation.
+- **Validation** — train/test backtest with two views: a month-by-month chart
+  of predicted versus actual strikes per day, and the capture curve with
+  top-10%/20% capture rates and day-level correlation.
 - **Data & Import** — record table, per-airport summary table (records, year
   coverage, damage %, time coverage), FAA import, demo loader, and a
   **FAA file format…** dialog documenting the exact NWSD Excel layout and
   which columns the app reads. The status line after each import reports
   which columns were matched.
+
+While no dataset is loaded, every screen that needs one is blanked and marked
+with the red no-data cross an airliner display shows for a failed source:
+Dashboard, Risk Explorer, Airports, Risk Map, Airport Profile and Validation.
+Data & Import and About stay live. A dataset with fewer than 50 reports per
+airport keeps the four model screens behind the cross; Airports and Risk Map
+still open, because they only need the raw records.
 
 ## Where the data comes from
 
@@ -125,10 +142,18 @@ actual strikes falls in the top 10% / top 20% of days. A useless model scores
     src/RiskModel.java         climatology model + backtest
     src/DemoData.java          synthetic demo dataset
     src/Charts.java            hand-painted gauge/heatmap/bars/line/donut
+    src/DataGate.java          red no-data cross for pages without a dataset
     src/DashboardPanel.java    risk index, 7-day outlook, briefing export
     src/AnalysisPanels.java    explorer / airport profile / validation
     src/AirportsPanel.java     cross-airport comparison heatmap
+    src/MapPanel.java          US risk map: projection, dots, month slider + play
+    src/UsMapData.java         state outlines (generated; Natural Earth, public domain)
     src/DataPanel.java         tables, import, demo loader, format dialog
-    src/MainFrame.java         sidebar navigation + About & Ethics
+    src/MainFrame.java         sidebar navigation + About
 
 Single dependency: FlatLaf (lib/flatlaf.jar, Apache 2.0).
+
+The map's state outlines are a one-off build product, not a runtime download:
+`tools/usmap_gen.py` simplifies Natural Earth 1:50m admin-1 boundaries
+(public domain) into `src/UsMapData.java`. Nothing else needs Python, and the
+app runs offline.
