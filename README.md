@@ -150,6 +150,7 @@ actual strikes falls in the top 10% / top 20% of days. A useless model scores
     src/UsMapData.java         state outlines (generated; Natural Earth, public domain)
     src/DataPanel.java         tables, import, demo loader, format dialog
     src/MainFrame.java         sidebar navigation + About
+    src/Ui.java                design tokens: type scale, muted colour, dialogs
 
 Single dependency: FlatLaf (lib/flatlaf.jar, Apache 2.0).
 
@@ -157,3 +158,8 @@ The map's state outlines are a one-off build product, not a runtime download:
 `tools/usmap_gen.py` simplifies Natural Earth 1:50m admin-1 boundaries
 (public domain) into `src/UsMapData.java`. Nothing else needs Python, and the
 app runs offline.
+
+UI changes are judged on rendered output, not memory: `tools/Shot.java`
+captures every screen (on-screen by default — offscreen paint mis-renders
+HTML text runs; see the file header and `UI-UX-PLAN.md` for the rules the UI
+text follows).

@@ -177,8 +177,8 @@ public final class FaaCsvParser {
             recordMapping(header, "aircraft", cAircraft);
             if (cAirport < 0 || cDate < 0) {
                 throw new IllegalArgumentException(
-                        "Could not find AIRPORT_ID and INCIDENT_DATE columns in the header. "
-                        + "This does not look like a FAA Wildlife Strike Database export.");
+                        "Couldn't find AIRPORT_ID and INCIDENT_DATE columns in the header — "
+                        + "this doesn't look like an FAA Wildlife Strike Database export.");
             }
         }
 

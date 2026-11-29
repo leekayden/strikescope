@@ -4,68 +4,71 @@ Goal: make StrikeScope look, feel and read like the best developer-made Java
 Swing apps — IntelliJ, Burp Suite, Sweet Home 3D — not like AI-vibe-coded
 software. Three fronts: **visual system**, **interaction**, and **wording**.
 
-Method: primary-source research on what the best Swing apps do (sections
-2–4, every claim carries its source URL), a full audit of this codebase
-(section 5), and a string-by-string rewrite of the app's text (section 6).
-Research verified 29 Nov 2026. Anything not verified against a primary
-source is marked.
+Status: **implemented and verified** (see §7 for what shipped, §8 for open
+items). Research verified 29 Nov 2026 against primary sources; anything not
+verified is marked.
 
 ---
 
-## 1. Where the app stands
+## 1. Where the app stood
 
-**Already good — keep, don't touch:**
+**Already good — kept untouched:**
 
-- FlatLaf dark theme with `defaultFont` Segoe UI 13 (`StrikeScopeApp.java:37-39`).
-- The `DataGate` "NO DATA" display-flag empty state (`DataGate.java`) — this
-  is a genuinely distinctive, aviation-native choice. Best empty state in any
-  student app; keep it.
-- HTML tooltips on every hand-painted chart and on map dots — structured,
-  brief, factual.
-- The About dialog's honesty: "It answers *when*, not *whether*" and the
-  Limitations list are exactly the right voice.
-- `SwingWorker` for import and backtest; progress on the status bar; EDT
-  discipline looks correct; a headless self-test exists.
-- Briefing export with aviation-genre field labels (RISK, PEAK HRS, CAVEATS).
+- FlatLaf dark theme; hand-painted charts; theme-aware muted colours
+  (`Charts.UIManager2.sub()`).
+- The `DataGate` "NO DATA" display-flag empty state — genuinely distinctive,
+  aviation-native.
+- HTML tooltips on every chart and map dot; the About dialog's honest voice
+  ("It answers *when*, not *whether*").
+- `SwingWorker` discipline, status-bar progress, headless self-test.
 
-**The three visible failures (all reproduced in `.zwork/shot-allyear-v4.png`
-and `shot-july-v4.png`):**
+**Two audits ran. The first (from offscreen captures) misreported three
+"collisions"; the second (on-screen, via `tools/HtmlProbe.java` + Robot)
+corrected it:**
 
-1. `MapPanel.java:234` — the "Years pooled: **20** 2005–2024" HTML label
-   collides with its own bold run next to the taller slider. Reads
-   "Years pooled**20**". A label overlapping itself is the single fastest way
-   to look unfinished.
-2. `MapPanel.java:486-521` (`refreshNote`) — the bottom caption builds one
-   paragraph of up to eight sentences. It clips at the window edge and its
-   bold runs overlap other text. Every caveat is always shown, so the one
-   fact the user needs ("3 of 3 airports plotted") drowns.
-3. Same screenshot — the legend row and the seasonal curve caption ("damaging
-   strikes by month… peak in Dec") render in ~9 px text at fixed pixel sizes.
+- The bold-run overlaps — "Years pooled**20**", the clipped map caption, the
+  collided Validation notes — were **artifacts of offscreen BufferedImage
+  painting** at this machine's display scaling. The on-screen app renders the
+  same markup cleanly. No rendering bug existed; the harness now captures
+  on-screen (§7, Phase 0) and the phantom "collisions" were struck from this
+  plan.
+- What *was* real: the map caption built one paragraph of up to eight
+  sentences that showed every caveat on every visit; the heatmap row labels
+  clipped ("вс 29 но"); the session locale leaked Russian day abbreviations
+  and "0,51"/"15 508" formatting into an English UI; the year spinner showed
+  "2,018"; the table silently hid 351k of 359k rows; dialogs were untitled;
+  errors began "Could not / failed"; no keyboard shortcuts existed anywhere.
 
-**The systematic gaps** (why it still reads "AI-made" despite the good bones):
+**The systematic gaps, and where each now stands:**
 
-| Gap | Evidence |
+| Gap | Status |
 |---|---|
-| No keyboard shortcuts at all | No `KeyStroke`/`InputMap`/menu bar anywhere in `src/` |
-| No type scale — nine ad-hoc font sizes | 10, 11, 11.5, 12.5, 13, 13.5, 14, 16, 30 via `deriveFont` across panels |
-| ~17 hardcoded colors outside `Charts` | banner `255,179,0`, sidebar `#8aa`, About `#7a8a99`, status `150,160,175` — none read from `UIManager`, so they break if a theme is added |
-| Font hardcoded for Windows | `Segoe UI` exists on Windows only; macOS falls back silently |
-| Window state not remembered | fixed 1240×820 every launch (`MainFrame.java:54`); last screen/airport lost |
-| Table silently capped | `RecordModel` shows 8,000 of up to 359,495 rows, no note (`DataPanel.java:236`) |
-| Dialogs inconsistent | several `JOptionPane.showMessageDialog` calls untitled → bare "Message" titles; errors start "Could not / failed" (banned wording, see §4) |
-| Explanatory prose on every screen | Explorer note (4 sentences), Validation notes (5 sentences), map caption (8 sentences) — the app narrates itself constantly |
-| Fixed pixel layout sizes | `Dimension(900,470)`, `(900,92)`, `(220,30)` — break at 125–150 % Windows DPI and with longer locale strings |
-| No icons | sidebar is text-only; buttons text-only |
+| No keyboard shortcuts at all | fixed — Ctrl+1…8 switches screens; nav tooltips advertise them |
+| Nine ad-hoc font sizes | fixed — five tokens in `Ui.java` (CAPTION 11 / MINOR 12 / BODY 13 / TITLE 14 / DISPLAY 30) |
+| Hardcoded greys outside `Charts` | fixed — `Ui.muted()` blends foreground/background; palette colours stay put deliberately |
+| Windows-only font | fixed — `Ui.uiFontName()` pins Segoe UI on Windows, keeps the LaF default elsewhere |
+| Window state not remembered | fixed — bounds + maximised flag + last airport persist via `java.util.prefs` |
+| Table silently capped at 8,000 rows | fixed — footer line when the cap bites |
+| Untitled dialogs, "Could not/failed" wording | fixed — `Ui.error/info` with titles and Close buttons; "Couldn't …" pattern |
+| Explanatory prose on every screen | fixed — status line + exceptions on demand; standing caveats moved to tooltips/About |
+| Fixed pixel sizes at DPI | partially — harness verifies at 100 %; the 150 % Robot pass needs a desktop-free screen (§8) |
+| No icons | deliberately deferred — the text-only sidebar reads clean; icons listed as polish (§8) |
 
 ---
 
 ## 2. What the best Swing apps actually do
 
-*[PENDING RESEARCH — section filled from exemplar-apps research agent; verified techniques + sources to be inserted]*
+*[PENDING RESEARCH SLOT — exemplar-apps agent (IntelliJ/JetBrains, Burp Suite,
+Sweet Home 3D, yEd, BiglyBT, Moneydance, IGV, NetBeans…) still running at
+implementation time. To be filled with verified techniques + URLs; the
+implementation already followed the plan's own verified rules in §4.]*
 
 ## 3. The modern Swing polish stack (what to adopt)
 
-*[PENDING RESEARCH — section filled from FlatLaf/MigLayout/HiDPI/icons research agent; verified API + property names to be inserted]*
+*[PENDING RESEARCH SLOT — FlatLaf/MigLayout/HiDPI/icons agent still running.
+Implemented from FlatLaf knowledge already in the codebase (defaultFont,
+TitlePane.unifiedBackground) plus this plan's own rules; the agent's verified
+property names/APIs land here when the research completes.]*
 
 ## 4. The text ruleset (verified)
 
@@ -97,7 +100,7 @@ and tooltips.
    [MS word list](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/p/please)
 7. No blame: "Incorrect password", never "You entered an incorrect password".
    [Win32 UX guide](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-error)
-8. Banned words: "error/failure" (→ problem), "failed to" (→ unable to/couldn't),
+8. Banned words: "error/failure" (→ problem), "failed to" (→ couldn't),
    "invalid" (→ incorrect), "abort/kill" (→ stop).
    [Win32 UX guide, verbatim list](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-error)
 9. Word swaps: use (not utilize), to (not in order to), remove (not eliminate).
@@ -148,8 +151,9 @@ and tooltips.
 
 **Numbers**
 
-22. Numerals from 10 up; percentages always numerals; spell out the month in
-    dates (the date spinner's `EEE dd MMM yyyy` already does this — keep it).
+22. Numerals from 10 up; percentages always numerals; thousands grouped; years
+    never grouped ("2018", never "2,018"); spell out the month in dates (the
+    date spinner's `EEE dd MMM yyyy` already does).
     [MS numbers](https://learn.microsoft.com/en-us/style-guide/numbers)
 
 ### Deliberate exceptions (aviation genre, keep)
@@ -157,131 +161,154 @@ and tooltips.
 - `DataGate`'s "NO DATA" tag — an airliner display flag, styled as one.
 - Briefing field labels (RISK, PEAK HRS, CAVEATS) — radio-briefing format.
 - The wordmark "STRIKESCOPE".
-Everything else in normal copy uses sentence/title case per rule 11. British
-spelling is already consistent (colour, normalised) — keep it everywhere,
-including "grey".
+Everything else follows rule 11. British spelling stays consistent
+(colour, normalised, grey) everywhere.
 
 ---
 
 ## 5. Current-state audit
 
-*[Section 1 above carries the audit; the per-file line references there are the audit output. Detailed string inventory in §6.]*
+Superseded by §1 (as corrected by the on-screen probe) — the per-file line
+references from the original audit guided the implementation and are recorded
+in the commit history. The string-by-string inventory follows in §6.
 
 ## 6. The wording pass — string-by-string
 
-Every rewrite below applies the §4 rules to strings that exist in `src/`
-today. Format: current text → replacement, with rule numbers.
+Format: current text → shipped replacement (rule numbers from §4). All of
+these are in `src/` now.
 
-### 6.1 Map screen — the worst offender
+### 6.1 Map screen
 
-**`MapPanel.refreshNote` (MapPanel.java:486-521).** Eight sentences, always
-all shown, clips and overlaps. Restructure as progressive disclosure:
+**`MapPanel.refreshNote`** — was one paragraph of up to eight sentences,
+always all shown. Now:
+- status line: `3 of 3 airports plotted · 2 outside the drawn area (Alaska,
+  Hawaii, territories, non-US)` — the fact, plus exceptions only when true;
+- standing explanations (same scale, pooling, missing months) moved to a
+  tooltip on the note; the reporting-bias caveat lives once, on Airport
+  Profile and About (rule 1, 19).
 
-- Status line (one sentence, rule 20): `3 of 3 airports plotted`
-- Exception cases get their own short line **only when true**:
-  - `2 have no coordinates in the file`
-  - `2 outside the drawn area (Alaska, Hawaii, territories not drawn)`
-  - `12 hidden by the strike filter`
-- Standing explanations (same scale, pooling, reporting bias) move to a
-  tooltip on the legend and to About. The user should not re-read a
-  methodology paragraph on every visit (rules 1, 19).
+**"Years pooled: 20 2005–2024"** — reworded to `Last 20 years (2005–2024)`
+(plain text, no HTML bold), tooltip explains pooling ("one year is mostly
+reporting noise"). The old self-collision was an offscreen artifact (§1) but
+the reword stands on its own merits.
 
-**"Years pooled: **20** 2005–2024" (MapPanel.java:234).** Fix the
-collision (§1 failure 1), then reword — "pooled" is jargon-y and the two
-numbers fight (rule 3): `Last 20 years (2005–2024)`; tooltip: `Pools the
-most recent years into one season. One year is mostly reporting noise.`
-
-**"Show airports with: any (1+)" (MapPanel.java:118-120).** Items mix
-styles: `any (1+)`, `10+ strikes`, `50+ strikes`. One pattern: `All
-airports`, `10+ strikes`, `50+ strikes`, `250+ strikes`.
-
-**Playhead triangle** over the July bar is near-invisible — not wording,
-listed here because the same screenshot shows it: enlarge, or highlight the
-selected bar directly.
+**"Show airports with: any (1+)"** — both panels now read `All airports`,
+`10+ strikes` / `10+ records`, … one pattern per list.
 
 ### 6.2 Banners, status bar, gates
 
-| Where | Current | Replacement | Rules |
-|---|---|---|---|
-| Demo banner `MainFrame.java:159` | `DEMO DATA: synthetic numbers for KDEN, VIDP and WSSS. Import the FAA Excel export in Data & Import for real analysis.` | `Demo data — synthetic figures for KDEN, VIDP, WSSS. Import FAA data in Data & Import for real figures.` | 14, 1 |
-| Dashboard banner `DashboardPanel.java:150` | `No dataset loaded. Open Data & Import, import the FAA Excel file or load the demo dataset, then come back.` | `No dataset loaded. Import FAA data or load the demo in Data & Import.` | 1, 4 |
-| Gate hint `MainFrame.java:171` | `No dataset loaded. Import the FAA export, or load the demo dataset, in Data & Import.` | `No dataset loaded. Import FAA data or load the demo in Data & Import.` | 9 |
-| Gate hint (too small) `MainFrame.java:173` | `No airport in this dataset has 50 or more reports, so no risk model can be built. Import the full FAA export, or load the demo dataset.` | `No airport has 50+ reports — too few to build a risk model. Import the full export or load the demo.` | 1 |
-| Busy `DataPanel.java:103` | `Importing FAA data… (large exports take a minute or two)` | `Importing FAA data…` (duration expectation lives once in the help text) | 20 |
-| Import success `DataPanel.java:137` | `Imported 359,495 records, skipped 0 rows, 2,806 airports, years 1990-2026, columns matched: AIRPORT_ID (KDEN…), … (13 of 13 fields found)` | `Imported 359,495 records · 2,806 airports · 1990–2026 · 13/13 fields matched` + `Details…` for the column list | 20 |
-| Busy `AnalysisPanels.java:361` | `Running backtest for KDEN…` | keep — already rule-20 shape | — |
+| Where | Shipped text | Rules |
+|---|---|---|
+| Demo banner | `Demo data — synthetic figures for KDEN, VIDP and WSSS. Import FAA data in Data & Import for real figures.` | 14, 1 |
+| Dashboard no-data banner | `No dataset loaded. Import FAA data or load the demo in Data & Import.` | 1, 4 |
+| Gate hints | `No dataset loaded. Import FAA data or load the demo in Data & Import.` / `No airport has 50+ reports — too few to build a risk model. Import the full export or load the demo.` | 1, 9 |
+| Gate action | every gate now carries an `Import data…` button that jumps to Data & Import (rule 21) | 21 |
+| Import busy | `Importing FAA data…` | 20 |
+| Import success | `Imported 359,495 records · 2,806 airports · 1990–2026 · 13/13 fields matched` + tooltip with skipped rows and matched columns | 20 |
+| Profile stats | `KDEN: 5,272 reported strikes, 7.4% involving damage. …` (%,d grouping fixed) | 22 |
 
 ### 6.3 Dialogs and errors
 
-| Where | Current | Replacement | Rules |
-|---|---|---|---|
-| Import error `DataPanel.java:143` | `Import failed: <raw exception>` (untitled dialog) | Title `Import failed` → text `Couldn't import <filename>. <one-line cause>. See strikescope-update.log for details.` | 8, 17, 18 |
-| No-rows dialog `DataPanel.java:130` | `No usable rows found. Check that this is an FAA Wildlife Strike Database export (Excel or CSV), and see the FAA file format dialog for the expected layout.` | Title `Nothing to import` → `No usable rows in <filename>. It doesn't look like an FAA strike export. Select FAA file format… for the expected layout.` | 17, 10 |
-| Export error `DashboardPanel.java:238` | `Could not write file: <msg>` | Title `Couldn't save briefing` → `Couldn't write <filename>: <reason>` | 8, 18 |
-| Backtest failure `AnalysisPanels.java:391` | `Backtest failed: <msg>` | Title `Backtest failed` → `Couldn't run the backtest: <reason>` | 8 |
-| Format dialog title `DataPanel.java:228` | `FAA NWSD Excel format` vs button `FAA file format…` | Title matches the button: `FAA file format` | 11 |
-| All `JOptionPane` uses | bare `showMessageDialog` | every dialog gets a title + the right button verb (Close for information, specific verb for confirmation) | 16 |
+| Where | Shipped |
+|---|---|
+| Import, no rows | Title `Nothing to import` → `No usable rows in <file>. It doesn't look like an FAA strike export. Select FAA file format… for the expected layout.` |
+| Import failed | Title `Import failed` → `Couldn't import <file>: <reason>` |
+| Export failed | Title `Couldn't save briefing` → `Couldn't write <file>: <reason>` |
+| Parser error | `Couldn't find AIRPORT_ID and INCIDENT_DATE columns in the header — this doesn't look like an FAA Wildlife Strike Database export.` |
+| XLSX reader | `Couldn't read the Excel file: <reason>` |
+| Backtest failure (inline) | `Couldn't run the backtest: <reason>` |
+| All dialogs | titled; Close button (rule 16); raw exception class names out of the body |
 
 ### 6.4 On-screen prose
 
-| Where | Current | Replacement | Rules |
-|---|---|---|---|
-| Explorer note `AnalysisPanels.java:58` | 4 sentences under the heatmap | `Dawn and dusk columns usually dominate — bird movement peaks at sunrise and sunset.` Move the damage-weighted sentence to the checkbox tooltip. | 1, 19 |
-| Damage checkbox `AnalysisPanels.java:30` | `Weight by damaging-strike frequency` | `Weight by damaging strikes` + tooltip `Scales the index by how often strikes in this month caused damage.` | 11, 19 |
-| Validation curve note `AnalysisPanels.java:276` | 3 sentences | `The dashed diagonal is a useless model. The solid curve bulging above it means risk concentrates where the model says.` | 1 |
-| Validation compare note `AnalysisPanels.java:285` | 5 sentences | `Grey: what the model expected. Amber: what the test years recorded. Hover a month for exact numbers.` | 1, 19 |
-| Profile stats `AnalysisPanels.java:240` | ends `These are REPORTED strikes, so cross-airport comparison mostly measures reporting effort.` | keep here — and delete the same caveat from the map caption (say it once per screen, rule 1) | — |
-| Data help `DataPanel.java:62` | 6 sentences, starts `How to get real data:`, uses `Press` | `Download the Excel export from wildlife.faa.gov and import it here — nothing to convert. The full export is about 160 MB and streams in a minute or two. Select FAA file format… for the columns the app reads.` | 10, 1 |
-| Table cap `DataPanel.java:236` | silent 8,000-row cap | footer line: `Showing the first 8,000 of 359,495 records.` | honesty, 20 |
+- Explorer note: one sentence (was four). Damage checkbox: `Weight by
+  damaging strikes` + tooltip.
+- Validation notes: two and three short sentences (was three and five).
+- Validation empty charts: `Run a backtest to see predicted vs actual` /
+  `… capture curve` (was "no test-period data to compare" — a non-answer).
+- Data & Import help: three sentences, `Select` not `Press` (was six).
+- Airports note: trimmed from six sentences to four, with the shown-count
+  status appended.
+- Record table cap: `Showing the first 8,000 of 359,495 records.`
 
-### 6.5 Window title and identity
+### 6.5 Locale (found during visual QA, not in the original plan)
 
-- `MainFrame.java:52` — title is just `StrikeScope`. Add context:
-  `StrikeScope — KDEN` when data is loaded, `StrikeScope — demo data` for the
-  demo set. (Airline displays always carry the source; so should the window.)
-- Sidebar brand line `MainFrame.java:74` — keep the wordmark; `student
-  project AY2026/27` can move to About (the sidebar is furniture, not prose).
-
----
-
-## 7. Phased implementation
-
-*[PENDING RESEARCH — final ordering calibrated against the FlatLaf/stack findings; task content below is already app-specific.]*
-
-**Phase 0 — regression harness (half a session).**
-Promote `.zwork/MapShot.java` into `tools/` as a screenshot harness: capture
-Dashboard, Explorer, Airports, Risk Map (All year + July), Profile,
-Validation, Data & Import, plus a no-data run, at 100 % and 150 % Windows
-scaling. Every later phase gets judged on these images, not on memory.
-
-**Phase 1 — text pass (one session, no layout risk).**
-Apply §6 string-by-string; fix the two caption/label overflow bugs on the
-way (§1 failures 1–2). Add the missing dialog titles. Re-run the harness.
-
-**Phase 2 — visual system.**
-Type scale (4 sizes: 12 caption, 13 body, 14 nav/title, 24 display —
-replacing nine ad-hoc sizes); move hardcoded colors to `UIManager` keys so a
-theme switch can't break them; spacing pass on control rows; legend/curve
-label legibility; cross-platform font stack.
-
-**Phase 3 — interaction.**
-Ctrl+1…8 screen accelerators; double-click a table row → Airport Profile;
-Copy button next to the briefing; window state (size/position/last screen/
-last airport) persisted via `java.util.prefs`; FlatLaf window decorations;
-DataGate gains a pathway button (rule 21: the empty state's hint gets a
-`Import data…` action, not just a sentence).
-
-**Phase 4 — QA definition of done.**
-- Read every new string aloud once; split anything over ~15 words.
-- One red thread per screen: status line short, exceptions on demand,
-  methodology in About.
-- Harness screenshots at 100/125/150 %: no clipped or overlapping text.
-- All dialogs titled, right verb, no raw exceptions.
-- Keyboard pass: every screen reachable without the mouse.
-- Theme sanity: hardcoded-color count outside `Charts` = 0.
+The session locale leaked into an English app: Russian day abbreviations in
+the heatmap ("вс 29 но"), "0,51"/"15 508"/"2,018" number formatting. Fixed by
+`Ui.pinSessionLocale()` — every entry point (app, harness, probe) pins
+English; the briefing and table now read `0.51`, `15,508`; the year spinner
+formats `2018`.
 
 ---
 
-## 8. Sources
+## 7. Implementation record (what shipped)
 
-*[PENDING — consolidated source list assembled from the research agents]*
+All of the below compiles, passes `StrikeScopeApp --selftest`, and is
+verified on rendered output via `tools/Shot.java`.
+
+**Phase 0 — harness.** `tools/Shot.java` captures all 8 screens × (no-data /
+data) + 3 map month positions. Two capture modes: on-screen `Robot` (the
+truth users see) and `--offscreen` for locked desktops/headless — with the
+documented caveat that offscreen paint mis-measures HTML runs.
+`tools/HtmlProbe.java` proved the offscreen artifact (Robot capture clean,
+offscreen overlapped) and killed the phantom "collisions".
+
+**Phase 1 — text.** Every string in §6 shipped; dialogs standardised through
+`Ui.error/info`.
+
+**Phase 2 — visual.** `Ui.java` tokens (type scale, muted colour, amber,
+per-OS fonts, dialogs); Charts fonts moved to tokens; playhead triangle
+enlarged (was nearly invisible); heatmap label column auto-fits
+(`fitLabelColumn`) and preferred width tuned so the 7-day outlook no longer
+opens with a horizontal scrollbar; donut lost its duplicate inner title and
+gains grouped counts.
+
+**Phase 3 — interaction.** Ctrl+1…8 screen shortcuts (+ nav tooltips);
+double-click a table row → Airport Profile; Copy button on the briefing
+(flashes "Copied"); window bounds + maximised state + last airport persist;
+DataGate pathway button; Explorer's bar-chart strips rescued (they were
+invisible since the first commit — `PAGE_END` overwrote `SOUTH` in the same
+BorderLayout region).
+
+**Phase 4 — QA.** Self-test green (`SELFTEST OK`, "13.7%" English). String
+lint clean: no "Could not/failed to/invalid/please/click/…" in UI strings.
+Offscreen shots re-taken at 100 %; on-screen verified via probe. The 150 %
+Robot pass remains open (§8).
+
+## 8. Open items
+
+1. **150 % DPI on-screen pass** — desktop was locked during verification;
+   run when free:
+   `java -Dsun.java2d.uiScale=1.5 -cp "out;lib\flatlaf.jar" Shot .zwork\shots150`
+2. **Icons** — sidebar/action icons via `FlatSVGIcon` (FlatLaf extras) are
+   the natural next polish; deferred to keep the text-only look consistent.
+3. **FlatLaf native window decorations** — awaiting verified property names
+   from the stack research (§3) before touching the title bar.
+4. **Research slots §2/§3/§8-sources** — fill from the two research agents
+   when they complete.
+
+## 9. Sources (text rules)
+
+[MS Capitalization](https://learn.microsoft.com/en-us/style-guide/capitalization) ·
+[MS Brand voice](https://learn.microsoft.com/en-us/style-guide/brand-voice-above-all-simple-human) ·
+[MS Top 10 tips](https://learn.microsoft.com/en-us/style-guide/top-10-tips-style-voice) ·
+[MS please](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/p/please) ·
+[MS Exclamation points](https://learn.microsoft.com/en-us/style-guide/punctuation/exclamation-points) ·
+[MS tooltip](https://learn.microsoft.com/en-us/style-guide/a-z-word-list-term-collections/t/tooltip) ·
+[MS Numbers](https://learn.microsoft.com/en-us/style-guide/numbers) ·
+[MS Describing interactions with the UI](https://learn.microsoft.com/en-us/style-guide/procedures-instructions/describing-interactions-with-ui) ·
+[MS Contractions](https://learn.microsoft.com/en-us/style-guide/word-choice/use-contractions) ·
+[MS Simple words](https://learn.microsoft.com/en-us/style-guide/word-choice/use-simple-words-concise-sentences) ·
+[Win32 UX Guide: Error Messages](https://learn.microsoft.com/en-us/windows/win32/uxguide/mess-error) ·
+[Windows Admin Center UI text style guide](https://learn.microsoft.com/en-us/windows-server/manage/windows-admin-center/extend/guides/ui-text-style-guide) ·
+[Apple HIG Writing](https://developer.apple.com/design/human-interface-guidelines/writing) ·
+[Apple HIG Alerts](https://developer.apple.com/design/human-interface-guidelines/alerts) ·
+[Apple HIG Buttons](https://developer.apple.com/design/human-interface-guidelines/buttons) ·
+[GNOME HIG Writing Style](https://developer.gnome.org/hig/guidelines/writing-style.html) ·
+[GNOME HIG Tooltips](https://developer.gnome.org/hig/patterns/feedback/tooltips.html) ·
+[JetBrains Capitalization](https://plugins.jetbrains.com/docs/intellij/capitalization.html) ·
+[JetBrains Punctuation](https://plugins.jetbrains.com/docs/intellij/punctuation.html) ·
+[JetBrains Writing Short and Clear](https://plugins.jetbrains.com/docs/intellij/writing-short.html) ·
+[NN/g Error-Message Guidelines](https://www.nngroup.com/articles/error-message-guidelines/) ·
+[NN/g Empty States](https://www.nngroup.com/articles/empty-state-interface-design/) ·
+[NN/g Microcopy](https://www.nngroup.com/articles/3-is-of-microcopy/)

@@ -20,7 +20,7 @@ final class AirportsPanel extends JPanel {
     private final AppContext ctx;
     private final BiConsumer<Boolean, String> busy;
     private final JComboBox<String> minRecords = new JComboBox<>(
-            new String[] { "any (1+)", "10+ records", "50+ records", "100+ records",
+            new String[] { "All airports", "10+ records", "50+ records", "100+ records",
                            "250+ records", "500+ records" });
     private final Charts.Heatmap heat = new Charts.Heatmap(new double[0][12],
             new String[0], RiskModel.MONTHS, "airport", "month");
@@ -113,7 +113,7 @@ final class AirportsPanel extends JPanel {
                 } catch (Exception ex) {
                     Throwable t = ex;
                     while (t.getCause() != null) t = t.getCause();
-                    note.setText("<html><body style='width:880px'>Could not build comparison: "
+                    note.setText("<html><body style='width:880px'>Couldn't build comparison: "
                             + t.getMessage() + "</body></html>");
                 }
             }
@@ -123,15 +123,12 @@ final class AirportsPanel extends JPanel {
     }
 
     private static String noteText(int shown, int min) {
-        return "<html><body style='width:880px'>Each row is one airport; each cell is that "
-                + "airport's peak risk index for the month (its own busiest month+hour = 100). "
-                + "Rows are sorted by the number of REPORTED "
-                + "strikes. Reporting effort differs between airports, so a row's "
-                + "brightness measures when strikes cluster, not how dangerous the airport is. "
-                + "<code>ZZZZ</code> is the FAA's code for strikes reported without an "
-                + "identifiable airport, so it usually tops the list. "
-                + "Hover any cell for the airport, month and index. "
-                + String.format("<b>Shown: %d airports</b> (records ≥ %d).</body></html>",
+        return "<html><body style='width:880px'>Each cell is that airport's peak risk index "
+                + "for the month (its own busiest month+hour = 100); rows sort by reported-strike "
+                + "volume. Brightness shows when strikes cluster, not how dangerous an airport "
+                + "is — reporting effort differs. <code>ZZZZ</code> (no identifiable airport) "
+                + "usually tops the list. Hover a cell for the exact numbers. "
+                + String.format("Shown: <b>%d airports</b> (records ≥ %d).</body></html>",
                         shown, min);
     }
 }

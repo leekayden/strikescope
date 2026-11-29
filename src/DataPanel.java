@@ -9,7 +9,6 @@ import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -22,14 +21,18 @@ final class DataPanel extends JPanel {
     private final AppContext ctx;
     private final Runnable onChanged;
     private final BiConsumer<Boolean, String> busy;
+    private final java.util.function.Consumer<String> openProfile;
     private final JLabel summary = new JLabel("No dataset loaded.");
+    private final JLabel capNote = new JLabel(" ");
     private final RecordModel tableModel = new RecordModel();
     private final AirportSummaryModel airportModel = new AirportSummaryModel();
 
-    DataPanel(AppContext ctx, Runnable onChanged, BiConsumer<Boolean, String> busy) {
+    DataPanel(AppContext ctx, Runnable onChanged, BiConsumer<Boolean, String> busy,
+            java.util.function.Consumer<String> openProfile) {
         this.ctx = ctx;
         this.onChanged = onChanged;
         this.busy = busy;
+        this.openProfile = openProfile;
         setLayout(new BorderLayout(0, 10));
         setBorder(BorderFactory.createEmptyBorder(12, 14, 12, 14));
 
@@ -51,20 +54,42 @@ final class DataPanel extends JPanel {
         JTable airportsTable = new JTable(airportModel);
         airportsTable.setRowHeight(22);
         airportsTable.setAutoCreateRowSorter(true);
+        // double-click a row → that airport's profile (same path as the map dots)
+        java.awt.event.MouseAdapter openOnDouble = new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() != 2) return;
+                JTable t = (JTable) e.getSource();
+                int v = t.rowAtPoint(e.getPoint());
+                if (v < 0) return;
+                int r = t.convertRowIndexToModel(v);
+                String id = t == table ? tableModel.airportAt(r) : airportModel.airportAt(r);
+                if (id != null) openProfile.accept(id);
+            }
+        };
+        table.addMouseListener(openOnDouble);
+        airportsTable.addMouseListener(openOnDouble);
+
         JScrollPane airportsScroll = new JScrollPane(airportsTable);
         airportsScroll.setBorder(BorderFactory.createTitledBorder("Airports in this dataset"));
         JScrollPane tableScroll = new JScrollPane(table);
         javax.swing.JSplitPane split = new javax.swing.JSplitPane(
                 javax.swing.JSplitPane.VERTICAL_SPLIT, tableScroll, airportsScroll);
         split.setResizeWeight(0.62);
-        add(split, BorderLayout.CENTER);
+        // the record table is capped for responsiveness; say so when it bites
+        capNote.setFont(Ui.font(Ui.CAPTION, java.awt.Font.PLAIN));
+        capNote.setForeground(Ui.muted());
+        JPanel center = new JPanel(new BorderLayout(0, 4));
+        center.add(split, BorderLayout.CENTER);
+        center.add(capNote, BorderLayout.SOUTH);
+        add(center, BorderLayout.CENTER);
 
         JLabel help = new JLabel(
-                "<html><body style='width:880px'><b>How to get real data:</b> download the file from "
-                + "wildlife.faa.gov as <b>Excel (.xlsx)</b> and import it here. Nothing to convert. The "
-                + "FAA search page can also export single airports. The full export is about 160 MB and "
-                + "streams in a minute or two. Press <b>FAA file format</b> for the columns this app "
-                + "reads. Data: FAA National Wildlife Strike Database, US public domain.</body></html>");
+                "<html><body style='width:880px'><b>How to get real data:</b> download the Excel "
+                + "export from wildlife.faa.gov and import it here — nothing to convert. The FAA "
+                + "search page can also export single airports. The full export is about 160 MB and "
+                + "streams in a minute or two. Select <b>FAA file format…</b> for the columns the "
+                + "app reads. Data: FAA National Wildlife Strike Database, US public domain."
+                + "</body></html>");
         help.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
         add(help, BorderLayout.SOUTH);
 
@@ -76,20 +101,35 @@ final class DataPanel extends JPanel {
     void refresh() {
         if (ctx.data == null) {
             summary.setText("No dataset loaded.");
+            summary.setToolTipText(null);
             tableModel.set(List.of());
             airportModel.set(null);
+            capNote.setText(" ");
         } else {
-            summary.setText(String.format("%,d records, %d airports%s",
+            summary.setText(String.format("%,d records · %d airports%s",
                     ctx.data.size(), ctx.data.airportIds().size(),
                     ctx.data.isDemo() ? " (demo)" : ""));
             tableModel.set(ctx.data.allRecords());
             airportModel.set(ctx.data);
+            if (tableModel.isCapped()) {
+                capNote.setText(String.format("Showing the first %,d of %,d records.",
+                        tableModel.getRowCount(), tableModel.total()));
+            } else {
+                capNote.setText(" ");
+            }
         }
     }
 
-    private void loadDemo() {
+    /** Demo loader; also the screenshot-harness path (tools/Shot.java). */
+    void loadDemo() {
         ctx.set(DemoData.generate());
-        afterLoad("Demo dataset loaded. The numbers are synthetic.");
+        afterLoad("Demo dataset loaded. The numbers are synthetic.", null);
+    }
+
+    /** Loads an already-parsed dataset; used by the screenshot harness. */
+    void loadDataset(StrikeData data) {
+        ctx.set(data);
+        afterLoad(String.format("Loaded %,d records (screenshot harness).", data.size()), null);
     }
 
     private void importCsv() {
@@ -100,7 +140,7 @@ final class DataPanel extends JPanel {
         Path p = fc.getSelectedFile().toPath();
         boolean xlsx = p.toString().toLowerCase().endsWith(".xlsx");
         setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
-        busy.accept(true, "Importing FAA data… (large exports take a minute or two)");
+        busy.accept(true, "Importing FAA data…");
         new SwingWorker<FaaCsvParser.ParseResult, Integer>() {
             @Override protected FaaCsvParser.ParseResult doInBackground() {
                 try {
@@ -127,21 +167,23 @@ final class DataPanel extends JPanel {
                 try {
                     FaaCsvParser.ParseResult r = get();
                     if (r == null || r.records().isEmpty()) {
-                        JOptionPane.showMessageDialog(DataPanel.this,
-                                "No usable rows found. Check that this is an FAA Wildlife "
-                                + "Strike Database export (Excel or CSV), and see the "
-                                + "FAA file format dialog for the expected layout.");
+                        Ui.error(DataPanel.this, "Nothing to import",
+                                Ui.wrapped("No usable rows in <b>" + p.getFileName()
+                                        + "</b>. It doesn't look like an FAA strike export. "
+                                        + "Select <b>FAA file format…</b> for the expected "
+                                        + "layout.", 460));
                         return;
                     }
                     ctx.set(new StrikeData(r.records(), false));
-                    afterLoad(String.format(
-                            "Imported %,d records, skipped %,d rows, %s airports, years %d-%d, "
-                                    + "columns matched: %s",
-                            r.records().size(), r.skipped(), r.airports().size(),
-                            r.minYear(), r.maxYear(), describeColumns(r.columns())));
+                    afterLoad(String.format("Imported %,d records · %d airports · %d–%d · %d/%d "
+                                    + "fields matched", r.records().size(), r.airports().size(),
+                            r.minYear(), r.maxYear(), matchedCount(r.columns()),
+                            r.columns() == null ? 0 : r.columns().size()),
+                            "Skipped rows: " + String.format("%,d", r.skipped())
+                                    + "<br>Matched columns: " + describeColumns(r.columns()));
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(DataPanel.this,
-                            "Import failed: " + rootMessage(ex));
+                    Ui.error(DataPanel.this, "Import failed",
+                            "Couldn't import " + p.getFileName() + ": " + rootMessage(ex));
                 }
             }
             private String rootMessage(Throwable t) {
@@ -151,23 +193,32 @@ final class DataPanel extends JPanel {
         }.execute();
     }
 
-    private void afterLoad(String msg) {
+    /** Sets the status line (plus an optional hover detail) and refreshes every page. */
+    private void afterLoad(String msg, String detail) {
         summary.setText(msg);
+        summary.setToolTipText(detail);
         onChanged.run();
         refresh();
     }
 
-    /** "AIRPORT_ID, INCIDENT_DATE, TIME_OF_DAY, … (12 of 13 fields found)". */
+    /** Number of fields actually matched in the import header. */
+    private static int matchedCount(java.util.Map<String, String> cols) {
+        if (cols == null || cols.isEmpty()) return 0;
+        int found = 0;
+        for (var e : cols.entrySet()) {
+            if (!"-".equals(e.getValue()) && !e.getValue().isBlank()) found++;
+        }
+        return found;
+    }
+
+    /** "AIRPORT_ID, INCIDENT_DATE, TIME_OF_DAY, …" — the fields the header matched. */
     private static String describeColumns(java.util.Map<String, String> cols) {
         if (cols == null || cols.isEmpty()) return "-";
         List<String> found = new java.util.ArrayList<>();
-        int missing = 0;
         for (var e : cols.entrySet()) {
-            if ("-".equals(e.getValue()) || e.getValue().isBlank()) missing++;
-            else found.add(e.getValue());
+            if (!"-".equals(e.getValue()) && !e.getValue().isBlank()) found.add(e.getValue());
         }
-        return String.join(", ", found) + String.format("  (%d of %d fields found)",
-                found.size(), cols.size());
+        return String.join(", ", found);
     }
 
     // ------------------------------------------------- FAA NWSD file format
@@ -224,20 +275,31 @@ final class DataPanel extends JPanel {
             + "</body></html>";
         javax.swing.JEditorPane ep = new javax.swing.JEditorPane("text/html", html);
         ep.setEditable(false);
-        JOptionPane.showMessageDialog(this, new JScrollPane(ep),
-                "FAA NWSD Excel format", JOptionPane.INFORMATION_MESSAGE);
+        Ui.info(this, "FAA file format", new JScrollPane(ep));
     }
 
     /** Simple read-only table model over the records (capped for responsiveness). */
     private static final class RecordModel extends AbstractTableModel {
         private List<FaaCsvParser.StrikeRecord> rows = List.of();
+        private int total;
         private static final String[] COLS = { "Airport", "Date", "Time", "Phase of flight",
                 "Species", "Size", "Qty", "Damaged" };
         private static final int CAP = 8000;
 
         void set(List<FaaCsvParser.StrikeRecord> all) {
+            this.total = all.size();
             this.rows = all.size() > CAP ? all.subList(0, CAP) : all;
             fireTableDataChanged();
+        }
+
+        /** True while the dataset was larger than the display cap. */
+        boolean isCapped() { return total > rows.size(); }
+
+        /** Total records in the dataset, capped or not. */
+        int total() { return total; }
+
+        String airportAt(int r) {
+            return r >= 0 && r < rows.size() ? rows.get(r).airportId() : null;
         }
 
         @Override public int getRowCount() { return rows.size(); }
@@ -286,6 +348,10 @@ final class DataPanel extends JPanel {
             out.sort((a, b) -> Integer.compare((int) b[1], (int) a[1]));
             rows = out;
             fireTableDataChanged();
+        }
+
+        String airportAt(int r) {
+            return r >= 0 && r < rows.size() ? (String) rows.get(r)[0] : null;
         }
 
         @Override public int getRowCount() { return rows.size(); }

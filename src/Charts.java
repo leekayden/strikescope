@@ -113,12 +113,12 @@ public final class Charts {
             g.drawLine(cx, cy, nx, ny);
             g.fillOval(cx - 5, cy - 5, 10, 10);
 
-            g.setFont(getFont().deriveFont(Font.BOLD, 30f));
+            g.setFont(getFont().deriveFont(Font.BOLD, (float) Ui.DISPLAY));
             g.setColor(riskTextColor(value));
             String s = String.valueOf(value);
             FontMetrics fm = g.getFontMetrics();
             g.drawString(s, cx - fm.stringWidth(s) / 2, cy - 34);
-            g.setFont(getFont().deriveFont(Font.BOLD, 13f));
+            g.setFont(getFont().deriveFont(Font.BOLD, (float) Ui.BODY));
             g.setColor(sub());
             String cat = riskLabel(value) + " RISK";
             fm = g.getFontMetrics();
@@ -168,6 +168,7 @@ public final class Charts {
         public void setValues(double[][] v) {
             if (v == null) v = new double[0][0];
             this.values = v;
+            fitLabelColumn();
             norm = new double[v.length][];
             switch (normMode) {
                 case GRID -> {
@@ -211,6 +212,17 @@ public final class Charts {
         /** Pixel width reserved for row labels (widen for airport IDs). */
         public void setRowLabelWidth(int px) { this.lblW = px; }
 
+        /** Widens the label column when a row label needs more room, so dates
+         * like "Sun 29 Nov" never clip ("вс 29 но" was the bug this fixes). */
+        private void fitLabelColumn() {
+            FontMetrics fm = getFontMetrics(Ui.font(Ui.CAPTION, Font.PLAIN));
+            int w = 44;
+            for (String l : rowLabels) {
+                if (l != null) w = Math.max(w, fm.stringWidth(l) + 8);
+            }
+            lblW = Math.min(w, 90);
+        }
+
         private double[][] norm = new double[0][];
 
         private static final int TOP_H = 22, PAD = 6;
@@ -241,7 +253,12 @@ public final class Charts {
 
         @Override public Dimension getPreferredSize() {
             int rh = Math.max(14, rowHeightHint);
-            return new Dimension(720, TOP_H + 20 + rowLabels.length * rh);
+            int cols = Math.max(1, colLabels.length);
+            // 16 px cells keep a 24-hour grid inside the dashboard half-width,
+            // so the week outlook does not open with a horizontal scrollbar;
+            // wider viewports stretch the grid instead.
+            int w = Math.max(400, lblW + cols * 16 + PAD);
+            return new Dimension(w, TOP_H + 20 + rowLabels.length * rh);
         }
 
         @Override protected void paintComponent(Graphics g0) {
@@ -253,7 +270,7 @@ public final class Charts {
             int rh = (h - TOP_H - 4 - PAD) / Math.max(1, rows);
             int cw = (w - lblW - PAD) / Math.max(1, cols);
 
-            g.setFont(getFont().deriveFont(10.5f));
+            g.setFont(getFont().deriveFont((float) Ui.CAPTION));
             g.setColor(sub());
             for (int c = 0; c < cols; c += Math.max(1, cols / 12))
                 if (colLabels[c] != null) g.drawString(colLabels[c], lblW + c * cw, TOP_H - 8);
@@ -317,7 +334,7 @@ public final class Charts {
             for (var e : items) max = Math.max(max, e.getValue());
             int rowH = getHeight() / items.size();
 
-            g.setFont(getFont().deriveFont(11.5f));
+            g.setFont(getFont().deriveFont((float) Ui.BODY));
             for (int i = 0; i < items.size(); i++) {
                 var e = items.get(i);
                 int y = i * rowH;
@@ -405,7 +422,7 @@ public final class Charts {
             int base = h - 18;
             int bw = (w - 10) / n;
 
-            g.setFont(getFont().deriveFont(10f));
+            g.setFont(getFont().deriveFont((float) Ui.CAPTION));
             int tickEvery = Math.max(1, n / 12);
             for (int i = 0; i < n; i++) {
                 int bh = max > 0 ? (int) ((base - 6) * values[i] / max) : 0;
@@ -418,11 +435,11 @@ public final class Charts {
                 if (labels[i] != null && i % tickEvery == 0)
                     g.drawString(labels[i], x, h - 4);
             }
-            // the playhead: a small arrow above the month the map is showing
+            // the playhead: an arrow above the month the map is showing
             if (mark >= 0 && mark < n) {
                 int x = 5 + mark * bw + Math.max(1, bw - 2) / 2;
                 g.setColor(fg());
-                g.fillPolygon(new int[] { x - 4, x + 4, x }, new int[] { 2, 2, 7 }, 3);
+                g.fillPolygon(new int[] { x - 6, x + 6, x }, new int[] { 1, 1, 10 }, 3);
             }
             g.setColor(grid());
             g.drawLine(4, base, w - 4, base);
@@ -436,6 +453,10 @@ public final class Charts {
         private double[][] series;   // list of {x, y} in [0,1]
         private String xLabel = "", yLabel = "";
         private double yMaxOverride = 1.0;
+        private String emptyText = "no data";
+
+        /** What an empty chart says. Make it a cue, not a shrug (rule 21). */
+        public void setEmptyText(String t) { this.emptyText = t; }
 
         public Line() { setOpaque(false); setPreferredSize(new Dimension(560, 220)); }
 
@@ -497,7 +518,7 @@ public final class Charts {
 
             if (series == null || series.length == 0) {
                 g.setColor(sub());
-                g.drawString("no data", l + cw / 2 - 24, t + ch / 2);
+                g.drawString(emptyText, l + cw / 2 - 24, t + ch / 2);
                 return;
             }
             g.setColor(blend(RISK_MID, fg(), 0.15));
@@ -525,6 +546,10 @@ public final class Charts {
         private double[] actual = new double[0];
         private String legendA = "predicted", legendB = "actual";
         private int hover = -1;
+        private String emptyText = "no test-period data to compare";
+
+        /** What an empty chart says. Make it a cue, not a shrug (rule 21). */
+        public void setEmptyText(String t) { this.emptyText = t; }
 
         public PairedBars() {
             setOpaque(false);
@@ -574,7 +599,7 @@ public final class Charts {
             int n = labels.length;
             if (n == 0 || cw <= 0 || ch <= 0) {
                 g.setColor(sub());
-                g.drawString("no test-period data to compare", l, t + ch / 2);
+                g.drawString(emptyText, l, t + ch / 2);
                 return;
             }
 
@@ -582,7 +607,7 @@ public final class Charts {
             for (int i = 0; i < n; i++) max = Math.max(max, Math.max(predicted[i], actual[i]));
             max = niceMax(max);
 
-            g.setFont(getFont().deriveFont(10f));
+            g.setFont(getFont().deriveFont((float) Ui.CAPTION));
             FontMetrics fm = g.getFontMetrics();
             for (int i = 0; i <= 4; i++) {
                 int y = t + ch * i / 4;
@@ -596,7 +621,7 @@ public final class Charts {
             g.setColor(sub());
             g.drawString("strikes/day", 4, t - 18);
 
-            g.setFont(getFont().deriveFont(11f));
+            g.setFont(getFont().deriveFont((float) Ui.MINOR));
             fm = g.getFontMetrics();
             int lx = l + 58;   // clear of the unit caption drawn above the axis
             g.setColor(blend(sub(), fg(), 0.2));
@@ -692,14 +717,14 @@ public final class Charts {
                 ang += sweep;
             }
             // legend
-            g.setFont(getFont().deriveFont(11.5f));
+            g.setFont(getFont().deriveFont((float) Ui.MINOR));
             int ly = cy - parts.length * 10 + 4;
             for (int i = 0; i < parts.length; i++) {
                 g.setColor(palette[i % palette.length]);
                 g.fillRect(cx + rOut + 14, ly + i * 20 - 8, 10, 10);
                 g.setColor(fg());
                 String l = i < labels.length ? labels[i] : "part " + (i + 1);
-                g.drawString(l + "  " + parts[i], cx + rOut + 30, ly + i * 20);
+                g.drawString(String.format("%s  %,d", l, parts[i]), cx + rOut + 30, ly + i * 20);
             }
         }
     }

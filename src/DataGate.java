@@ -1,6 +1,7 @@
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -9,6 +10,7 @@ import java.awt.RenderingHints;
 import java.awt.geom.Line2D;
 import java.util.ArrayList;
 import java.util.List;
+import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 
@@ -20,6 +22,10 @@ import javax.swing.JPanel;
  *
  * Hiding the page (rather than painting over it) also takes every control on
  * it out of the click path, so nothing on a blank page can be pressed.
+ *
+ * An empty state is more than a sentence (UI-UX-PLAN.md rule 21): the gate
+ * optionally shows a pathway button — "Import data…" — above the hint, which
+ * jumps straight to the screen that fixes the emptiness.
  */
 final class DataGate extends JPanel {
 
@@ -29,6 +35,7 @@ final class DataGate extends JPanel {
     private final JComponent page;
     private boolean unavailable;
     private String hint = "";
+    private JButton action;               // optional pathway button, see doLayout()
 
     DataGate(JComponent page) {
         super(new BorderLayout());
@@ -42,23 +49,63 @@ final class DataGate extends JPanel {
      *
      * @param unavailable true while the page has nothing to draw
      * @param hint        one sentence telling the reader where the data comes from
+     * @param actionText  label for the pathway button, or null for none
+     * @param action      what the pathway button does
      */
-    void setUnavailable(boolean unavailable, String hint) {
+    void setUnavailable(boolean unavailable, String hint, String actionText, Runnable action) {
         String h = hint == null ? "" : hint;
-        if (this.unavailable == unavailable && this.hint.equals(h)) return;
+        boolean changed = this.unavailable != unavailable || !this.hint.equals(h)
+                || actionChanged(actionText, action);
+        if (!changed) return;
         this.unavailable = unavailable;
         this.hint = h;
         page.setVisible(!unavailable);
-        if (unavailable) {
-            getAccessibleContext().setAccessibleName("No data");
-            getAccessibleContext().setAccessibleDescription(h);
+        if (unavailable && actionText != null) {
+            if (this.action == null) {
+                this.action = new JButton();
+                this.action.setFont(Ui.font(Ui.BODY, Font.PLAIN));
+                this.action.setFocusable(false);
+                add(this.action, BorderLayout.SOUTH);   // position fixed in doLayout()
+            }
+            this.action.setText(actionText);
+            for (var l : this.action.getActionListeners()) {
+                this.action.removeActionListener(l);
+            }
+            this.action.addActionListener(e -> { if (action != null) action.run(); });
         }
+        getAccessibleContext().setAccessibleName(unavailable ? "No data" : "Data screen");
+        getAccessibleContext().setAccessibleDescription(unavailable ? h : "");
         revalidate();
         repaint();
     }
 
+    private boolean actionChanged(String actionText, Runnable action) {
+        if (actionText == null) return this.action != null;
+        return this.action == null || !actionText.equals(this.action.getText());
+    }
+
     /** True while the cross is shown. */
     boolean isUnavailable() { return unavailable; }
+
+    @Override public void doLayout() {
+        super.doLayout();
+        if (action == null) return;
+        if (!unavailable) {
+            action.setVisible(false);
+            return;
+        }
+        int w = getWidth(), h = getHeight();
+        int inset = flagInset(w, h);
+        FontMetrics fm = action.getFontMetrics(Ui.font(Ui.BODY, Font.PLAIN));
+        int lines = hint.isBlank() ? 0 : wrap(hint, fm, hintMaxWidth(w, inset)).size();
+        int blockTop = lines == 0
+                ? h - Math.max(18, inset - 4)
+                : h - Math.max(18, inset - 4) - (lines - 1) * fm.getHeight() - fm.getAscent();
+        Dimension d = action.getPreferredSize();
+        action.setVisible(true);
+        action.setBounds((w - d.width) / 2, Math.max(8, blockTop - d.height - 14),
+                d.width, d.height);
+    }
 
     @Override protected void paintComponent(Graphics g0) {
         super.paintComponent(g0);
@@ -75,7 +122,7 @@ final class DataGate extends JPanel {
 
             // The cross stops short of the true corners, like the flag on a
             // display unit: the panel edge stays visible around it.
-            int inset = Math.max(16, Math.min(34, Math.min(w, h) / 18));
+            int inset = flagInset(w, h);
             float thick = Math.max(3f, Math.min(w, h) / 150f);
 
             // soft halo first, so the cross also reads on a light background
@@ -93,6 +140,16 @@ final class DataGate extends JPanel {
         }
     }
 
+    /** Corner inset of the cross, scaled to the panel size. */
+    private static int flagInset(int w, int h) {
+        return Math.max(16, Math.min(34, Math.min(w, h) / 18));
+    }
+
+    /** Width the hint line wraps to: inside the triangle the lower arms leave. */
+    private static int hintMaxWidth(int w, int inset) {
+        return Math.max(140, Math.min(700, (int) ((w - 2 * inset) * 0.62)));
+    }
+
     private static void drawCross(Graphics2D g, int inset, int w, int h) {
         g.draw(new Line2D.Double(inset, inset, w - inset, h - inset));
         g.draw(new Line2D.Double(w - inset, inset, inset, h - inset));
@@ -101,7 +158,7 @@ final class DataGate extends JPanel {
     /** NO DATA, top centre, where the arms of the cross leave the corners free. */
     private void drawTag(Graphics2D g, int w) {
         Font base = baseFont();
-        g.setFont(base.deriveFont(Font.BOLD, 16f));
+        g.setFont(base.deriveFont(Font.BOLD, 16f));   // display-flag styling, deliberate
         FontMetrics fm = g.getFontMetrics();
         String text = "NO DATA";
         int extra = 5;                                  // letter spacing in pixels
@@ -115,10 +172,7 @@ final class DataGate extends JPanel {
         if (hint.isBlank()) return;
         g.setFont(baseFont().deriveFont(Font.PLAIN, 13f));
         FontMetrics fm = g.getFontMetrics();
-        // keep the text inside the triangle the lower arms leave free: a wide
-        // line would otherwise run into the cross on a squarish window
-        int maxWidth = Math.max(140, Math.min(700, (int) ((w - 2 * inset) * 0.62)));
-        List<String> lines = wrap(hint, fm, maxWidth);
+        List<String> lines = wrap(hint, fm, hintMaxWidth(w, inset));
         if (lines.isEmpty()) return;
 
         g.setColor(Charts.blend(getForeground(), getBackground(), 0.32));

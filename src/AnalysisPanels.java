@@ -27,7 +27,7 @@ final class AnalysisPanels {
     static final class Explorer extends JPanel {
         private final AppContext ctx;
         private final JComboBox<String> airports = new JComboBox<>();
-        private final JCheckBox damageOnly = new JCheckBox("Weight by damaging-strike frequency");
+        private final JCheckBox damageOnly = new JCheckBox("Weight by damaging strikes");
         private final Charts.Heatmap heat = new Charts.Heatmap(new double[12][24],
                 RiskModel.MONTHS, hours(), "month", "hour");
         private final Charts.VBars monthBars = new Charts.VBars();
@@ -44,6 +44,8 @@ final class AnalysisPanels {
             top.add(javax.swing.Box.createHorizontalStrut(14));
             top.add(damageOnly);
             add(top, BorderLayout.NORTH);
+            damageOnly.setToolTipText("Scales the index by how often strikes in this month "
+                    + "caused damage.");
 
             heat.setRowHeightHint(34);
             heat.setNormMode(Charts.Heatmap.Norm.NONE);   // cells are a 0-100 index already
@@ -53,16 +55,19 @@ final class AnalysisPanels {
             strips.add(wrap("Reported strikes per day, by month", monthBars));
             strips.add(wrap("Hour-of-day activity weight (busiest hour = 24)", hourBars));
             strips.setPreferredSize(new java.awt.Dimension(100, 190));
-            add(strips, BorderLayout.SOUTH);
 
             JLabel note = new JLabel(
                     "<html><body style='width:640px'>Each cell is the model's risk index for that "
-                    + "month and hour. Dawn and dusk columns usually dominate: bird "
-                    + "movement concentrates around sunrise and sunset, and strike reports follow that "
-                    + "rhythm. Damaging strikes cluster by species size, so the damage-weighted view "
-                    + "shifts towards the months when larger birds are present.</body></html>");
-            note.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
-            add(note, BorderLayout.PAGE_END);
+                    + "month and hour. Dawn and dusk columns usually dominate — bird movement "
+                    + "peaks at sunrise and sunset.</body></html>");
+            note.setBorder(BorderFactory.createEmptyBorder(8, 12, 0, 0));
+            // strips and note stack in one south panel: adding one to SOUTH and
+            // the other to PAGE_END would silently drop the first (same region)
+            JPanel south = new JPanel();
+            south.setLayout(new javax.swing.BoxLayout(south, javax.swing.BoxLayout.Y_AXIS));
+            south.add(strips);
+            south.add(note);
+            add(south, BorderLayout.SOUTH);
 
             airports.addActionListener(e -> {
                 String id = (String) airports.getSelectedItem();
@@ -171,8 +176,8 @@ final class AnalysisPanels {
         private final JComboBox<String> airports = new JComboBox<>();
         private final Charts.HBars species = new Charts.HBars();
         private final Charts.HBars phase = new Charts.HBars();
-        private final Charts.Donut damage = new Charts.Donut("Damage",
-                new String[] { "No damage", "Damaged" });
+        private final Charts.Donut damage = new Charts.Donut("",   // the border title
+                new String[] { "No damage", "Damaged" });          // names it already
         private final Charts.Line yearly = new Charts.Line();
         private final JLabel stats = new JLabel(" ");
 
@@ -238,7 +243,7 @@ final class AnalysisPanels {
             damage.setValues(new int[] { p.total - p.damaged, p.damaged });
             yearly.setYearly(p.perYear, "strikes/yr");
             stats.setText(String.format(
-                    "<html><body style='width:900px'>%s: %d reported strikes, %.1f%% involving damage. "
+                    "<html><body style='width:900px'>%s: %,d reported strikes, %.1f%% involving damage. "
                     + "These are REPORTED strikes, so cross-airport comparison mostly measures "
                     + "reporting effort.</body></html>",
                     id, p.total, 100.0 * p.damaged / Math.max(1, p.total)));
@@ -268,26 +273,25 @@ final class AnalysisPanels {
             top.add(airports);
             top.add(new JLabel("   Train on years up to:"));
             top.add(cutoff);
+            cutoff.setEditor(new JSpinner.NumberEditor(cutoff, "0"));   // 2018, never "2,018"
             top.add(run);
             add(top, BorderLayout.NORTH);
 
             JPanel curveTab = new JPanel(new BorderLayout());
             curveTab.add(curve, BorderLayout.CENTER);
             JLabel curveNote = new JLabel(
-                    "<html><body style='width:640px'>Days in the test years are ranked by predicted "
-                    + "risk. The dashed diagonal is what a useless model achieves. If the solid curve "
-                    + "bulges above it, risk does concentrate where the model says.</body></html>");
+                    "<html><body style='width:640px'>The dashed diagonal is a useless model. "
+                    + "A solid curve bulging above it means risk concentrates where the model "
+                    + "says.</body></html>");
             curveNote.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
             curveTab.add(curveNote, BorderLayout.SOUTH);
 
             JPanel cmpTab = new JPanel(new BorderLayout());
             cmpTab.add(compare, BorderLayout.CENTER);
             JLabel cmpNote = new JLabel(
-                    "<html><body style='width:640px'><b>Grey:</b> what the model expected for that "
-                    + "month, learned only from the years up to the cutoff. <b>Amber:</b> what the "
-                    + "test years actually recorded, as strikes per day. Both bars share one scale, "
-                    + "so a pair that does not line up is a month the model got wrong. Hover a month "
-                    + "for the exact numbers.</body></html>");
+                    "<html><body style='width:640px'><b>Grey:</b> what the model expected, learned "
+                    + "from the years up to the cutoff. <b>Amber:</b> what the test years recorded. "
+                    + "Hover a month for exact numbers.</body></html>");
             cmpNote.setBorder(BorderFactory.createEmptyBorder(8, 0, 0, 0));
             cmpTab.add(cmpNote, BorderLayout.SOUTH);
 
@@ -295,6 +299,9 @@ final class AnalysisPanels {
             tabs.addTab("Predicted vs actual", cmpTab);
             tabs.addTab("Capture curve", curveTab);
             add(tabs, BorderLayout.CENTER);
+            // before the first run the charts say what to do, not what failed
+            compare.setEmptyText("Run a backtest to see predicted vs actual");
+            curve.setEmptyText("Run a backtest to see the capture curve");
 
             JPanel res = new JPanel(new BorderLayout());
             res.add(result, BorderLayout.CENTER);
@@ -349,10 +356,11 @@ final class AnalysisPanels {
                     "predicted (trained to " + cut + ")", "actual (after " + cut + ")");
         }
 
-        private void runBacktest() {            String id = (String) airports.getSelectedItem();
+        private void runBacktest() {
+            String id = (String) airports.getSelectedItem();
             if (id == null || ctx.data == null) {
-                result.setText("<html><body style='width:260px'>Load a dataset first "
-                        + "(Data &amp; Import), then pick an airport.</body></html>");
+                result.setText("<html><body style='width:260px'>Load a dataset in "
+                        + "Data &amp; Import, then pick an airport.</body></html>");
                 return;
             }
             final String airport = id;
@@ -388,8 +396,8 @@ final class AnalysisPanels {
                     } catch (Exception ex) {
                         Throwable t = ex;
                         while (t.getCause() != null) t = t.getCause();
-                        result.setText("<html><body style='width:260px'>Backtest failed: "
-                                + t.getMessage() + "</body></html>");
+                        result.setText("<html><body style='width:260px'>Couldn't run the "
+                                + "backtest: " + t.getMessage() + "</body></html>");
                     }
                 }
             }.execute();

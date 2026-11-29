@@ -119,7 +119,7 @@ final class MapPanel extends JPanel {
     private final JComboBox<String> metricBox = new JComboBox<>(
             new String[] { "Damaging strikes", "All strikes", "Damage share" });
     private final JComboBox<String> minBox = new JComboBox<>(
-            new String[] { "any (1+)", "10+ strikes", "50+ strikes", "250+ strikes" });
+            new String[] { "All airports", "10+ strikes", "50+ strikes", "250+ strikes" });
     private final JToggleButton playButton = new JToggleButton("Play");
     /** Slider index 0 = All year, 1..12 = January..December. */
     private final JSlider monthSlider = new JSlider(0, 12, 0);
@@ -168,7 +168,7 @@ final class MapPanel extends JPanel {
             selectMonth(monthSlider.getValue());
         });
         months.add(monthSlider);
-        monthValueLabel.setFont(monthValueLabel.getFont().deriveFont(Font.BOLD));
+        monthValueLabel.setFont(Ui.font(Ui.TITLE, Font.BOLD));
         months.add(monthValueLabel);
 
         JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
@@ -183,6 +183,8 @@ final class MapPanel extends JPanel {
         yearSlider.setFocusable(false);
         windowRow.add(yearSlider);
         windowLabel.setBorder(BorderFactory.createEmptyBorder(0, 0, 0, 6));
+        windowLabel.setToolTipText("Pools the most recent years into one season. "
+                + "One year is mostly reporting noise; more years show the stable shape.");
 
         JPanel top = new JPanel();
         top.setLayout(new BoxLayout(top, BoxLayout.Y_AXIS));
@@ -196,9 +198,12 @@ final class MapPanel extends JPanel {
 
         profile.setPreferredSize(new Dimension(900, 92));
         JPanel south = new JPanel(new BorderLayout(0, 2));
+        profileLabel.setFont(Ui.font(Ui.CAPTION, Font.PLAIN));
+        profileLabel.setForeground(Ui.muted());
         south.add(profileLabel, BorderLayout.NORTH);
         south.add(profile, BorderLayout.CENTER);
         note.setBorder(BorderFactory.createEmptyBorder(6, 0, 0, 0));
+        note.setFont(Ui.font(Ui.BODY, Font.PLAIN));
         south.add(note, BorderLayout.SOUTH);
         add(south, BorderLayout.SOUTH);
 
@@ -231,7 +236,10 @@ final class MapPanel extends JPanel {
         for (Marker m : airports) m.window(from, to);
         String range = span == 1 ? String.valueOf(firstYear + to)
                 : (firstYear + from) + "\u2013" + (firstYear + to);
-        windowLabel.setText("<html>Years pooled: <b>" + span + "</b> &nbsp;" + range + "</html>");
+        // plain text, not HTML: the bold-run mis-measurement collided the label
+        // with its own value at some widths
+        windowLabel.setText(span == 1 ? "Last year (" + range + ")"
+                : "Last " + span + " years (" + range + ")");
         applyFilter();
     }
 
@@ -330,7 +338,7 @@ final class MapPanel extends JPanel {
 
     private static JLabel tickLabel(String text) {
         JLabel l = new JLabel(text);
-        l.setFont(l.getFont().deriveFont(10f));
+        l.setFont(Ui.font(Ui.CAPTION, Font.PLAIN));
         return l;
     }
 
@@ -388,11 +396,11 @@ final class MapPanel extends JPanel {
         for (int i = 1; i < months; i++) if (v[i] > v[peak]) peak = i;
         String tail = m == Metric.SHARE
                 ? String.format(java.util.Locale.US, "%.0f%%", v[peak])
-                : String.format(java.util.Locale.US, "%,.0f, %.0f%% of the year", v[peak],
+                : String.format(java.util.Locale.US, "%,.0f · %.0f%% of the year", v[peak],
                         v[peak] * 100.0 / Math.max(1e-9, sum(v)));
         profileLabel.setText(String.format(
-                "<html><small>%s by month for the %,d airports drawn above \u2014 peak in %s (%s)</small></html>",
-                m.label, shown.size(), RiskModel.MONTHS[peak], tail));
+                "%s by month, airports plotted above \u2014 peak in %s (%s)",
+                m.label, RiskModel.MONTHS[peak], tail));
     }
 
     /** The years the slider currently pools, e.g. "1990\u20132026" or "2026". */
@@ -483,51 +491,51 @@ final class MapPanel extends JPanel {
 
     private void refreshNote() {
         if (ctx.data == null) {
-            note.setText("<html><body style='width:950px'>No dataset loaded. Import the FAA export "
-                    + "or load the demo dataset: the map places each airport from the export's "
-                    + "LATITUDE and LONGITUDE columns.</body></html>");
+            note.setText("No dataset loaded. Import FAA data or load the demo in Data & Import.");
+            note.setToolTipText(null);
             return;
         }
         int total = ctx.data.airportIds().size();
         int placed = airports.size();
         int shown = view.markerCount();
         int outside = view.outside();
-        StringBuilder s = new StringBuilder("<html><body style='width:950px'>");
-        s.append(String.format("<b>%,d airports plotted</b> of %,d in the dataset", shown, total));
+        // one status line: the fact that matters, plus the exceptions that are
+        // true right now. The standing explanations live in the tooltip (rule
+        // 19 in UI-UX-PLAN.md), so the reader is not re-served a methodology
+        // paragraph on every visit.
+        StringBuilder s = new StringBuilder("<html>");
+        s.append(String.format("<b>%,d of %,d airports plotted</b>", shown, total));
         if (placed < total) {
-            s.append(String.format("; %,d have no coordinates in the file", total - placed));
+            s.append(String.format(" · %,d have no coordinates in the file", total - placed));
         }
         if (outside > 0) {
-            s.append(String.format("; %,d sit outside the drawn area, because Alaska, Hawaii, the "
-                    + "territories and non-US airports are not drawn", outside));
+            s.append(String.format(" · %,d outside the drawn area (Alaska, Hawaii, "
+                    + "territories, non-US)", outside));
         }
         if (shown < placed) {
             s.append(String.format(minStrikes() > 1
-                    ? "; %,d report less than the strike filter in these years"
-                    : "; %,d had no reported strike in these years, so they are not drawn",
+                    ? " · %,d below the strike filter"
+                    : " · %,d with no reported strike in these years",
                     placed - shown));
         }
-        s.append(". Colour and size show <b>").append(metric().label).append("</b> for <b>")
-                .append(month < 0 ? "the whole year" : RiskModel.MONTHS[month]).append("</b>.");
-        s.append(" Grey dots recorded none that month.");
-        if (minStrikes() > 1) {
-            s.append(String.format(" Airports with fewer than %,d strikes are hidden.", minStrikes()));
-        }
-        s.append(" Every month is graded on the same scale, so July and January compare directly.");
-        s.append(String.format(" Strikes are pooled over <b>%d year%s</b> (<b>%s</b>): the slider "
-                        + "at the top trades detail for stability, because one year is mostly "
-                        + "reporting noise.",
-                Math.max(1, yearSlider.getValue()), yearSlider.getValue() == 1 ? "" : "s",
-                yearLabel()));
-        if (yearSlider.getValue() == 1 && lastMonth < 12) {
-            s.append(String.format(" The file ends in %s %d, so the curve covers January to %s only: "
-                    + "later months are missing data, not calm months.",
-                    RiskModel.MONTHS[lastMonth - 1], lastYear, RiskModel.MONTHS[lastMonth - 1]));
-        }
-        s.append(" These are REPORTED strikes, and airports differ in reporting effort: colour "
-                + "measures reporting, not danger.");
-        s.append("</body></html>");
+        s.append("</html>");
         note.setText(s.toString());
+        int span = Math.max(1, Math.min(lastYear - firstYear + 1, yearSlider.getValue()));
+        note.setToolTipText("<html><body style='width:520px'>"
+                + "Colour and size show <b>" + metric().label + "</b> for "
+                + (month < 0 ? "the whole year" : RiskModel.MONTHS[month]) + ". Grey dots "
+                + "recorded none that month. Every month is graded on the same scale, so July "
+                + "and January compare directly."
+                + (yearSlider.isEnabled()
+                    ? String.format("<br>Strikes are pooled over the %d year%s shown by the "
+                        + "slider at the top — one year is mostly reporting noise.",
+                        span, span == 1 ? "" : "s")
+                    : "")
+                + (yearSlider.getValue() == 1 && lastMonth < 12
+                    ? String.format("<br>The file ends in %s %d: later months are missing "
+                        + "data, not calm months.", RiskModel.MONTHS[lastMonth - 1], lastYear)
+                    : "")
+                + "</body></html>");
     }
 
     // -------------------------------------------------------------- geometry
@@ -796,7 +804,7 @@ final class MapPanel extends JPanel {
             g.setStroke(new BasicStroke(0.9f));
             g.draw(land);
 
-            g.setFont(getFont().deriveFont(Font.BOLD, 14f));
+            g.setFont(Ui.font(Ui.TITLE, Font.BOLD));
             g.setColor(fg());
             g.drawString(metric.title + " \u00b7 "
                     + (month < 0 ? "all months" : MONTH_LABELS[month + 1]), 16, 20);
@@ -861,7 +869,7 @@ final class MapPanel extends JPanel {
                 String msg = ctx.data == null
                         ? "No dataset loaded"
                         : "No airport in this dataset carries coordinates";
-                g.setFont(getFont().deriveFont(13f));
+                g.setFont(Ui.font(Ui.BODY, Font.PLAIN));
                 g.setColor(sub());
                 FontMetrics fm = g.getFontMetrics();
                 g.drawString(msg, (getWidth() - fm.stringWidth(msg)) / 2, getHeight() / 2);
@@ -900,7 +908,7 @@ final class MapPanel extends JPanel {
         private void drawLegend(Graphics2D g, int h) {
             int y = h - 18;
             int x = 16;
-            g.setFont(getFont().deriveFont(11f));
+            g.setFont(Ui.font(Ui.CAPTION, Font.PLAIN));
             FontMetrics fm = g.getFontMetrics();
             for (int b = 0; b <= cuts.length + 1; b++) {
                 int r = (int) Math.round(radius(b));

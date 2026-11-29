@@ -95,7 +95,7 @@ final class FaaXlsxReader {
                 }
             }
         } catch (Exception e) {
-            throw new RuntimeException("Could not read Excel file: " + e.getMessage(), e);
+            throw new RuntimeException("Couldn't read the Excel file: " + e.getMessage(), e);
         }
     }
 

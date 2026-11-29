@@ -19,6 +19,8 @@ public final class StrikeScopeApp {
         // where the log is the only evidence there is.
         Thread.setDefaultUncaughtExceptionHandler(StrikeScopeApp::logError);
 
+        Ui.pinSessionLocale();
+
         // Headless self-test: java StrikeScopeApp --selftest
         for (String a : args) {
             if ("--selftest".equals(a)) {
@@ -33,7 +35,10 @@ public final class StrikeScopeApp {
             return;
         }
 
-        UIManager.put("defaultFont", new javax.swing.plaf.FontUIResource("Segoe UI", 0, 13));
+        String uiFont = Ui.uiFontName();          // Windows: Segoe UI; elsewhere the
+        if (uiFont != null) {                     // look-and-feel's own default is right
+            UIManager.put("defaultFont", new javax.swing.plaf.FontUIResource(uiFont, 0, 13));
+        }
         com.formdev.flatlaf.FlatDarkLaf.setup();
         UIManager.put("TitlePane.unifiedBackground", Boolean.TRUE);
 

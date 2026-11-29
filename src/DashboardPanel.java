@@ -70,9 +70,9 @@ final class DashboardPanel extends JPanel {
         JPanel ctlWrap = new JPanel(new BorderLayout());
         ctlWrap.add(controls, BorderLayout.CENTER);
         stateBanner.setOpaque(true);
-        stateBanner.setBackground(new java.awt.Color(255, 179, 0));
-        stateBanner.setForeground(new java.awt.Color(40, 30, 0));
-        stateBanner.setFont(stateBanner.getFont().deriveFont(java.awt.Font.BOLD, 12.5f));
+        stateBanner.setBackground(Ui.AMBER);
+        stateBanner.setForeground(Ui.AMBER_TEXT);
+        stateBanner.setFont(Ui.font(Ui.MINOR, java.awt.Font.BOLD));
         stateBanner.setBorder(BorderFactory.createEmptyBorder(6, 12, 6, 12));
         stateBanner.setVisible(false);
         JPanel north = new JPanel(new BorderLayout());
@@ -100,10 +100,13 @@ final class DashboardPanel extends JPanel {
 
         // --- bottom: briefing ---
         briefing.setEditable(false);
-        briefing.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12).deriveFont(12.5f));
+        briefing.setFont(new Font(Ui.monoName(), Font.PLAIN, Ui.BODY));
         JScrollPane sp = new JScrollPane(briefing);
         sp.setPreferredSize(new Dimension(100, 190));
         sp.setBorder(BorderFactory.createTitledBorder("Risk briefing"));
+        JButton copy = new JButton("Copy");
+        copy.setToolTipText("Copy the briefing to the clipboard");
+        copy.addActionListener(e -> copyBriefing(copy));
         JButton export = new JButton("Export .txt");
         export.addActionListener(e -> exportBriefing());
         JPanel south = new JPanel(new BorderLayout());
@@ -111,6 +114,7 @@ final class DashboardPanel extends JPanel {
         JPanel exportRow = new JPanel(new BorderLayout());
         exportRow.add(new JLabel(" "), BorderLayout.CENTER);
         JPanel eb = new JPanel();
+        eb.add(copy);
         eb.add(export);
         exportRow.add(eb, BorderLayout.EAST);
         south.add(exportRow, BorderLayout.SOUTH);
@@ -147,8 +151,8 @@ final class DashboardPanel extends JPanel {
         airports.removeAllItems();
         if (ctx.data == null) {
             stateBanner.setVisible(true);
-            stateBanner.setText("  No dataset loaded. Open Data & Import, import the FAA Excel file "
-                    + "or load the demo dataset, then come back.  ");
+            stateBanner.setText("  No dataset loaded. Import FAA data or load the demo "
+                    + "in Data & Import.  ");
             return;
         }
         stateBanner.setVisible(false);
@@ -226,6 +230,18 @@ final class DashboardPanel extends JPanel {
         return s.toString();
     }
 
+    /** Copies the briefing to the clipboard; the button confirms for 1.5 s. */
+    private void copyBriefing(JButton copy) {
+        if (briefing.getText().isBlank()) return;
+        java.awt.datatransfer.StringSelection sel =
+                new java.awt.datatransfer.StringSelection(briefing.getText());
+        java.awt.Toolkit.getDefaultToolkit().getSystemClipboard().setContents(sel, sel);
+        copy.setText("Copied");
+        javax.swing.Timer flash = new javax.swing.Timer(1500, e -> copy.setText("Copy"));
+        flash.setRepeats(false);
+        flash.start();
+    }
+
     private void exportBriefing() {
         if (ctx.data == null) return;
         JFileChooser fc = new JFileChooser();
@@ -235,7 +251,8 @@ final class DashboardPanel extends JPanel {
         try {
             Files.writeString(p, briefing.getText(), StandardCharsets.UTF_8);
         } catch (IOException ex) {
-            javax.swing.JOptionPane.showMessageDialog(this, "Could not write file: " + ex.getMessage());
+            Ui.error(this, "Couldn't save briefing",
+                    "Couldn't write " + p.getFileName() + ": " + ex.getMessage());
         }
     }
 }
